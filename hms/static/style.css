@@ -1,0 +1,56 @@
+:root {
+  --bg: #f4f6f8; --card: #fff; --ink: #14212b; --muted: #5d6b78; --line: #e2e7ec;
+  --brand: #0a6e6e; --brand-2: #0d8a8a; --warn: #b7791f; --bad: #c53030; --ok: #2f855a;
+  --radius: 10px; font-family: "Inter", "Segoe UI", "Noto Sans Arabic", Tahoma, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; }
+[dir="rtl"] body, body[dir="rtl"] { font-family: "Noto Sans Arabic", Tahoma, sans-serif; }
+header { background: var(--brand); color: #fff; padding: 12px 20px; display: flex; align-items: center; gap: 16px; }
+header h1 { font-size: 17px; margin: 0; flex: 1; }
+header .who { opacity: .85; font-size: 13px; }
+button, .btn { background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 8px 14px; cursor: pointer; font: inherit; text-decoration: none; }
+button.secondary, .btn.secondary { background: #fff; color: var(--brand); border: 1px solid var(--brand); }
+header button { background: rgba(255,255,255,.15); }
+input, select, textarea { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; width: 100%; }
+nav { display: flex; gap: 4px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--line); overflow-x: auto; }
+nav button { background: none; color: var(--muted); border-radius: 0; padding: 12px 14px; border-bottom: 2px solid transparent; white-space: nowrap; }
+nav button.active { color: var(--brand); border-bottom-color: var(--brand); font-weight: 600; }
+main { padding: 20px; max-width: 1280px; margin: 0 auto; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+.card h3 { margin: 0 0 10px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.kpi { font-size: 28px; font-weight: 700; }
+.kpi small { font-size: 13px; color: var(--muted); font-weight: 400; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: start; padding: 8px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+.pill { display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 12px; background: #edf2f7; }
+.pill.high, .pill.bad { background: #fed7d7; color: var(--bad); }
+.pill.medium, .pill.warn { background: #fefcbf; color: var(--warn); }
+.pill.low, .pill.ok { background: #c6f6d5; color: var(--ok); }
+.row { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+.row > * { flex: 1; min-width: 140px; }
+.row > button { flex: 0 0 auto; }
+label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px; }
+.section { margin-top: 16px; }
+.hidden { display: none !important; }
+.error { color: var(--bad); margin-top: 8px; }
+.muted { color: var(--muted); }
+.login { max-width: 360px; margin: 10vh auto; }
+.login .card > * + * { margin-top: 10px; }
+.bar { height: 8px; background: #edf2f7; border-radius: 4px; overflow: hidden; }
+.bar > span { display: block; height: 100%; background: var(--brand-2); }
+
+/* Chat */
+.chat-wrap { max-width: 560px; margin: 0 auto; height: calc(100vh - 56px); display: flex; flex-direction: column; background: #fff; border-inline: 1px solid var(--line); }
+.msgs { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.msg { max-width: 82%; padding: 10px 12px; border-radius: 14px; white-space: pre-wrap; line-height: 1.45; }
+.msg.bot { background: #eef5f5; align-self: flex-start; border-start-start-radius: 4px; }
+.msg.user { background: var(--brand); color: #fff; align-self: flex-end; border-start-end-radius: 4px; }
+.msg.emergency { background: #fff5f5; border: 1px solid var(--bad); color: var(--bad); font-weight: 600; }
+.msg .src { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.quick { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 16px 8px; }
+.quick button { background: #fff; color: var(--brand); border: 1px solid var(--line); border-radius: 99px; padding: 6px 10px; font-size: 13px; }
+.composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
+.disclaimer { font-size: 11px; color: var(--muted); text-align: center; padding: 0 12px 10px; }

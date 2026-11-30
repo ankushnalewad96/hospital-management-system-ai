@@ -1,0 +1,111 @@
+from flask import Blueprint, g, jsonify, request
+
+from .. import db, services
+from ..ai.clinical import suggest_icd10
+from ..auth import CLINICAL, FRONT_DESK, ApiError, audit, roles_required
+from ..utils import body, get_or_404, paginate
+
+bp = Blueprint("patients", __name__, url_prefix="/api/patients")
+
+
+@bp.get("")
+@roles_required(*FRONT_DESK, "billing", "pharmacist")
+def list_patients():
+    limit, offset = paginate()
+    q = request.args.get("q", "").strip()
+    sql, args = "SELECT * FROM patients", []
+    if q:
+        like = f"%{q}%"
+        sql += (" WHERE first_name LIKE ? OR last_name LIKE ? OR full_name_ar LIKE ? OR mrn LIKE ? "
+                "OR emirates_id LIKE ? OR phone LIKE ?")
+        args = [like] * 6
+    rows = db.query(sql + " ORDER BY id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
+    audit("search", "patient", detail=f"q={q} n={len(rows)}")
+    return jsonify(rows)
+
+
+@bp.post("")
+@roles_required(*FRONT_DESK)
+def create_patient():
+    p = services.register_patient(body())
+    audit("create", "patient", p["id"])
+    return jsonify(p), 201
+
+
+@bp.get("/lookup")
+@roles_required(*FRONT_DESK, "billing", "pharmacist")
+def lookup():
+    p = services.find_patient(emirates_id=request.args.get("emirates_id"), phone=request.args.get("phone"),
+                              mrn=request.args.get("mrn"))
+    if not p:
+        raise ApiError("Patient not found", 404)
+    audit("lookup", "patient", p["id"])
+    return jsonify(p)
+
+
+@bp.get("/<int:pid>")
+@roles_required(*FRONT_DESK, "billing", "pharmacist")
+def get_patient(pid):
+    p = get_or_404("patients", pid, "Patient")
+    p["age"] = services.age_of(p.get("dob"))
+    p["appointments"] = db.query(
+        "SELECT a.*, s.full_name AS doctor_name FROM appointments a JOIN staff s ON s.id = a.doctor_id "
+        "WHERE a.patient_id = ? ORDER BY a.start_time DESC LIMIT 20", (pid,))
+    if g.user["role"] in CLINICAL:
+        p["encounters"] = db.query("SELECT * FROM encounters WHERE patient_id = ? ORDER BY id DESC LIMIT 20", (pid,))
+        p["admissions"] = db.query("SELECT * FROM admissions WHERE patient_id = ? ORDER BY id DESC", (pid,))
+    p["invoices"] = db.query("SELECT id, invoice_no, total, status, created_at FROM invoices WHERE patient_id = ? "
+                             "ORDER BY id DESC LIMIT 20", (pid,))
+    audit("read", "patient", pid)
+    return jsonify(p)
+
+
+@bp.patch("/<int:pid>")
+@roles_required(*FRONT_DESK)
+def update_patient(pid):
+    get_or_404("patients", pid, "Patient")
+    data = services.clean_patient(body(), partial=True)
+    if data.get("emirates_id") and db.query("SELECT id FROM patients WHERE emirates_id = ? AND id != ?",
+                                            (data["emirates_id"], pid), one=True):
+        raise ApiError("Another patient already has this Emirates ID", 409)
+    db.update("patients", pid, data)
+    audit("update", "patient", pid, detail=",".join(data.keys()))
+    return jsonify(db.query("SELECT * FROM patients WHERE id = ?", (pid,), one=True))
+
+
+@bp.post("/<int:pid>/encounters")
+@roles_required("doctor", "nurse")
+def add_encounter(pid):
+    get_or_404("patients", pid, "Patient")
+    d = body()
+    codes = d.get("icd10_codes")
+    suggestions = suggest_icd10(" ".join(filter(None, [d.get("diagnosis_text"), d.get("chief_complaint")])))
+    if not codes and suggestions:
+        codes = [suggestions[0]["code"]]
+    eid = db.insert("encounters", {
+        "patient_id": pid,
+        "doctor_id": d.get("doctor_id") or g.user.get("staff_id"),
+        "appointment_id": d.get("appointment_id"),
+        "encounter_type": d.get("encounter_type", "outpatient"),
+        "chief_complaint": d.get("chief_complaint"),
+        "notes": d.get("notes"),
+        "diagnosis_text": d.get("diagnosis_text"),
+        "icd10_codes": ",".join(codes) if isinstance(codes, list) else codes,
+        "vitals": d.get("vitals") if isinstance(d.get("vitals"), str) else (None if d.get("vitals") is None else str(d["vitals"])),
+    })
+    if d.get("appointment_id"):
+        appt = db.query("SELECT status FROM appointments WHERE id = ?", (d["appointment_id"],), one=True)
+        if appt and appt["status"] in ("booked", "checked_in"):
+            db.update("appointments", d["appointment_id"], {"status": "completed"})
+    audit("create", "encounter", eid, detail=f"patient={pid}")
+    enc = db.query("SELECT * FROM encounters WHERE id = ?", (eid,), one=True)
+    enc["icd10_suggestions"] = suggestions
+    return jsonify(enc), 201
+
+
+@bp.get("/<int:pid>/encounters")
+@roles_required(*CLINICAL)
+def list_encounters(pid):
+    get_or_404("patients", pid, "Patient")
+    audit("read", "encounter", detail=f"patient={pid}")
+    return jsonify(db.query("SELECT * FROM encounters WHERE patient_id = ? ORDER BY id DESC", (pid,)))
