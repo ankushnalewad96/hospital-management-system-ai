@@ -31,6 +31,8 @@ T = {
         "emergency": "⚠️ This sounds like an emergency ({flags}). Please call 998 now or go to the nearest Emergency "
                      "Department. Our ER is open 24/7. Do not wait for an appointment.",
         "ask_id": "Sure. Please share your Emirates ID (784-XXXX-XXXXXXX-X), UAE mobile number, or MRN so I can find your file.",
+        "ask_id_wa": "I couldn't find a file linked to this WhatsApp number. Please send your Emirates ID or MRN, "
+                     "or reply with your full name to register as a new patient.",
         "not_found": "I couldn't find a file with that. To register you quickly, please tell me your full name (first and last).",
         "need_contact": "I still need a way to identify you: please send your Emirates ID or UAE mobile number.",
         "bad_name": "Please send your first and last name.",
@@ -57,6 +59,8 @@ T = {
         "emergency": "⚠️ يبدو أن هذه حالة طارئة ({flags}). يرجى الاتصال بالرقم 998 فوراً أو التوجه إلى أقرب قسم طوارئ. "
                      "قسم الطوارئ لدينا يعمل على مدار الساعة.",
         "ask_id": "بكل سرور. يرجى إرسال رقم الهوية الإماراتية أو رقم الهاتف المتحرك أو رقم الملف الطبي.",
+        "ask_id_wa": "لم أجد ملفاً مرتبطاً برقم واتساب هذا. يرجى إرسال رقم الهوية الإماراتية أو رقم الملف الطبي، "
+                     "أو اكتب اسمك الكامل للتسجيل كمريض جديد.",
         "not_found": "لم أجد ملفاً بهذه البيانات. لتسجيلك بسرعة، يرجى كتابة اسمك الكامل (الاسم الأول واسم العائلة).",
         "need_contact": "أحتاج إلى رقم الهوية الإماراتية أو رقم الهاتف المتحرك للتعرف عليك.",
         "bad_name": "يرجى كتابة الاسم الأول واسم العائلة.",
@@ -126,30 +130,42 @@ def _dept_name(code, lang):
 
 
 class Receptionist:
-    def __init__(self, session_id=None):
+    def __init__(self, session_id=None, channel="web", phone=None):
+        """channel: web | whatsapp | kiosk. `phone` is the verified sender number (WhatsApp)."""
         self.session_id = session_id or uuid.uuid4().hex
+        self.channel, self.phone = channel, phone
         row = db.query("SELECT * FROM chat_sessions WHERE id = ?", (self.session_id,), one=True)
         if row:
             self.state = json.loads(row["state"])
             self.lang = row["language"] or "en"
         else:
             self.state, self.lang = {}, current_app.config["DEFAULT_LANGUAGE"]
-            db.insert("chat_sessions", {"id": self.session_id, "state": "{}", "language": self.lang})
+            db.insert("chat_sessions", {"id": self.session_id, "state": "{}", "language": self.lang, "channel": channel})
+        if phone and not self.state.get("patient_id"):
+            # WhatsApp numbers are verified by Meta, so a match identifies the patient
+            p = services.find_patient(phone=phone)
+            if p:
+                self.state["patient_id"] = p["id"]
+                if not row:
+                    self.lang = p.get("preferred_language") or self.lang
 
     # ---------------------------------------------------------------- helpers
     def t(self, key, **kw):
         kw.setdefault("facility", current_app.config["FACILITY_NAME"])
         return T[self.lang][key].format(**kw)
 
-    def _save(self):
-        db.execute("UPDATE chat_sessions SET state = ?, language = ?, patient_id = ?, updated_at = datetime('now') WHERE id = ?",
-                   (json.dumps(self.state), self.lang, self.state.get("patient_id"), self.session_id))
+    def _save(self, needs_human=None):
+        db.execute("UPDATE chat_sessions SET state = ?, language = ?, patient_id = ?, updated_at = datetime('now'), "
+                   "needs_human = COALESCE(?, needs_human) WHERE id = ?",
+                   (json.dumps(self.state), self.lang, self.state.get("patient_id"), needs_human, self.session_id))
 
     def _log(self, sender, msg, intent=None):
         db.insert("chat_messages", {"session_id": self.session_id, "sender": sender, "message": msg, "intent": intent})
+        if sender == "user":
+            db.execute("UPDATE chat_sessions SET last_user_message_at = datetime('now') WHERE id = ?", (self.session_id,))
 
     def _reply(self, text, intent, **extra):
-        self._save()
+        self._save(needs_human=1 if extra.get("handoff") else None)
         self._log("bot", text, intent)
         return {"session_id": self.session_id, "reply": text, "intent": intent, "language": self.lang,
                 "state": {k: v for k, v in self.state.items() if k in ("flow", "step")}, **extra}
@@ -194,7 +210,7 @@ class Receptionist:
             self._reset_flow()
 
         # 3. New intent
-        if intent == "greet" and len(norm.split()) <= 4:
+        if intent == "greet" and self._only_greeting(norm):
             return self._reply(self.t("greet"), "greet")
         if intent in ("book", "cancel", "my_appts"):
             flow = {"book": "book", "cancel": "cancel", "my_appts": "list"}[intent]
@@ -223,7 +239,21 @@ class Receptionist:
         found = self._try_identify(text)
         if found:
             return found
-        return self._reply(self.t("ask_id"), flow)
+        return self._reply(self.t("ask_id_wa" if self.phone else "ask_id"), flow)
+
+    @staticmethod
+    def _only_greeting(text):
+        """True for 'hi', 'good morning, how are you?'; False for 'hi, is there parking?'."""
+        rest = text.lower()
+        for p in sorted(INTENTS["greet"], key=len, reverse=True):
+            rest = rest.replace(p, " ")
+        return not rag.tokenize(rest)
+
+    @staticmethod
+    def _looks_like_name(text):
+        words = [w for w in re.split(r"\s+", text.strip()) if w]
+        return 2 <= len(words) <= 5 and all(re.fullmatch(r"[A-Za-zء-ي'.-]+", w) for w in words) \
+            and not detect_intent(text)
 
     def _try_identify(self, text):
         c = self._try_extract_contact(text)
@@ -267,7 +297,13 @@ class Receptionist:
         flow = self.state.get("flow")
         try:
             if step == "identify":
-                return self._try_identify(text) or self._reply(self.t("ask_id"), flow)
+                found = self._try_identify(text)
+                if found:
+                    return found
+                if self.phone and self._looks_like_name(text):
+                    self.state["reg"] = {"phone": self.phone}
+                    return self._register(text)
+                return self._reply(self.t("ask_id_wa" if self.phone else "ask_id"), flow)
             if step == "register_name":
                 return self._register(text)
             if step == "reason":
@@ -290,6 +326,8 @@ class Receptionist:
         reg = self.state.get("reg") or {}
         idm = self._try_extract_contact(text)
         reg.update({k: v for k, v in idm.items() if v})
+        if self.phone and not reg.get("phone"):
+            reg["phone"] = self.phone
         name = PHONE_RE.sub("", EID_RE.sub("", text)).strip(" ,.-")
         name = re.sub(r"(?i)^(my name is|i am|i'm|name:|اسمي|انا)\s*", "", name).strip()
         parts = [p for p in re.split(r"\s+", name) if p and not re.search(r"\d", p)]

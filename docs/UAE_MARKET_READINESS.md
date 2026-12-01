@@ -33,6 +33,11 @@ Configure with `HMS_REGULATOR=DHA|DOH|MOHAP` (see `hms/config.py`).
 | Role-based access control and audit trail of every patient-record access | `auth.py`, `audit_log` |
 | Gender-specific wards (male / female / mixed) | `wards.gender_policy` |
 | Emergency number 998 in all patient-facing flows | `ai/triage.py`, `ai/receptionist.py` |
+| WhatsApp booking, staff inbox and reminders (with opt-out) | `integrations/whatsapp.py`, `docs/WHATSAPP_SETUP.md` |
+| PostgreSQL support with versioned migrations | `db.py`, `migrations.py` |
+| Two-step login, password policy/expiry, lockout, idle sign-out, hashed tokens, rate limiting | `auth.py`, `security.py` |
+| Encrypted, checksummed backups with verify and restore | `backup.py`, `docs/SECURITY_AND_OPERATIONS.md` |
+| Refuses to start in production with unsafe settings | `cli.py::production_problems` |
 | Saturday clinics, configurable working week | `staff.working_days` |
 
 ## 3. Needed before selling to a DHA-licensed facility
@@ -52,22 +57,25 @@ Configure with `HMS_REGULATOR=DHA|DOH|MOHAP` (see `hms/config.py`).
 4. **Record retention.** The ICT Health Law requires keeping health records for
    at least 25 years after the patient's last interaction. Do not hard-delete
    clinical data; add archival.
-5. **Security hardening.** Switch SQLite to PostgreSQL, add TLS, MFA for staff,
-   password rotation, encryption at rest, backups and a penetration test. Align
-   with DHA's NABIDH Information Security Standards.
+5. **Security sign-off.** PostgreSQL, two-step login, password rotation,
+   lockout and encrypted backups are built in. Still needed: HTTPS and disk
+   encryption at the hosting provider, centralised monitoring, and an
+   independent penetration test. Align with DHA's NABIDH Information Security
+   Standards.
 6. **Clinical safety sign-off.** The triage and drug-interaction rules are
    decision support. Have the customer's medical director review and extend
    the rule tables (`ai/triage.py`, `ai/clinical.py`) and document approval.
 7. **Arabic review.** Have a native Arabic speaker review all patient-facing text.
-8. **WhatsApp channel.** Most UAE patients prefer WhatsApp. Connect
-   `/api/ai/receptionist` to the WhatsApp Business API (session id = phone number).
+8. **WhatsApp go-live.** The integration is built; each customer needs their
+   own Meta Business verification, phone number, and approved reminder
+   template (see `docs/WHATSAPP_SETUP.md`).
 9. **Full drug database.** Load the DHA/MOHAP drug list into `medicines` instead
    of the demo data.
 
 ## 4. Sales positioning for Dubai
 
 * **Front-desk automation:** bilingual AI receptionist books, cancels and
-  answers FAQs 24/7 — fewer calls to reception.
+  answers FAQs 24/7 on the website and WhatsApp — fewer calls to reception.
 * **Revenue protection:** claim pre-checks catch missing Emirates ID, expired
   policies, missing ICD-10 codes and prior-auth needs before submission.
 * **Fewer no-shows:** every booking gets a no-show risk score with suggested

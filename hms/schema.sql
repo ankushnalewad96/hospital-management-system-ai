@@ -1,35 +1,5 @@
-PRAGMA foreign_keys = ON;
-
--- ---------- Security ----------
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
-    full_name TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('admin','doctor','nurse','receptionist','pharmacist','billing')),
-    staff_id INTEGER REFERENCES staff(id),
-    active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
-CREATE TABLE IF NOT EXISTS auth_tokens (
-    token TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    expires_at TEXT NOT NULL
-);
-
--- Every read/write of patient health information is recorded (NABIDH-style audit trail).
-CREATE TABLE IF NOT EXISTS audit_log (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts TEXT NOT NULL DEFAULT (datetime('now')),
-    user_id INTEGER,
-    username TEXT,
-    action TEXT NOT NULL,
-    entity TEXT NOT NULL,
-    entity_id TEXT,
-    ip TEXT,
-    detail TEXT
-);
+-- Base schema (migration 1). Written in portable SQL: hms/db.py translates it for PostgreSQL.
+-- Tables are ordered so every foreign key points at an existing table.
 
 -- ---------- Organisation ----------
 CREATE TABLE IF NOT EXISTS departments (
@@ -58,7 +28,45 @@ CREATE TABLE IF NOT EXISTS staff (
     active INTEGER NOT NULL DEFAULT 1
 );
 
--- ---------- Patients ----------
+-- ---------- Security ----------
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    full_name TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin','doctor','nurse','receptionist','pharmacist','billing')),
+    staff_id INTEGER REFERENCES staff(id),
+    active INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS auth_tokens (
+    token TEXT PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ts TEXT NOT NULL DEFAULT (datetime('now')),
+    user_id INTEGER,
+    username TEXT,
+    action TEXT NOT NULL,
+    entity TEXT NOT NULL,
+    entity_id TEXT,
+    ip TEXT,
+    detail TEXT
+);
+
+-- ---------- Patients & insurance ----------
+CREATE TABLE IF NOT EXISTS insurers (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    payer_code TEXT,
+    default_copay_pct REAL DEFAULT 20,
+    requires_preauth_over REAL DEFAULT 1000
+);
+
 CREATE TABLE IF NOT EXISTS patients (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     mrn TEXT UNIQUE NOT NULL,
@@ -87,21 +95,7 @@ CREATE TABLE IF NOT EXISTS patients (
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
-CREATE TABLE IF NOT EXISTS encounters (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    patient_id INTEGER NOT NULL REFERENCES patients(id),
-    doctor_id INTEGER REFERENCES staff(id),
-    appointment_id INTEGER REFERENCES appointments(id),
-    encounter_type TEXT NOT NULL DEFAULT 'outpatient',
-    chief_complaint TEXT,
-    notes TEXT,
-    diagnosis_text TEXT,
-    icd10_codes TEXT,
-    vitals TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
--- ---------- Appointments ----------
+-- ---------- Clinical ----------
 CREATE TABLE IF NOT EXISTS appointments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     patient_id INTEGER NOT NULL REFERENCES patients(id),
@@ -116,24 +110,61 @@ CREATE TABLE IF NOT EXISTS appointments (
     source TEXT DEFAULT 'front_desk',   -- front_desk | ai_receptionist | api
     booked_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
 CREATE INDEX IF NOT EXISTS idx_appt_doctor_time ON appointments(doctor_id, start_time);
+
 CREATE INDEX IF NOT EXISTS idx_appt_patient ON appointments(patient_id);
 
--- ---------- Billing & insurance ----------
-CREATE TABLE IF NOT EXISTS insurers (
+CREATE TABLE IF NOT EXISTS encounters (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT UNIQUE NOT NULL,
-    payer_code TEXT,
-    default_copay_pct REAL DEFAULT 20,
-    requires_preauth_over REAL DEFAULT 1000
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    doctor_id INTEGER REFERENCES staff(id),
+    appointment_id INTEGER REFERENCES appointments(id),
+    encounter_type TEXT NOT NULL DEFAULT 'outpatient',
+    chief_complaint TEXT,
+    notes TEXT,
+    diagnosis_text TEXT,
+    icd10_codes TEXT,
+    vitals TEXT,
+    created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+-- ---------- Wards & billing ----------
 CREATE TABLE IF NOT EXISTS services (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     code TEXT UNIQUE NOT NULL,       -- CPT / DSL code
     description TEXT NOT NULL,
     price REAL NOT NULL,
     vat_category TEXT NOT NULL DEFAULT 'zero' CHECK (vat_category IN ('zero','standard','exempt'))
+);
+
+CREATE TABLE IF NOT EXISTS wards (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT UNIQUE NOT NULL,
+    ward_type TEXT NOT NULL CHECK (ward_type IN ('general','icu','maternity','pediatric','private','isolation')),
+    gender_policy TEXT DEFAULT 'mixed' CHECK (gender_policy IN ('male','female','mixed')),
+    daily_rate REAL NOT NULL DEFAULT 500
+);
+
+CREATE TABLE IF NOT EXISTS beds (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ward_id INTEGER NOT NULL REFERENCES wards(id),
+    bed_no TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','occupied','cleaning','maintenance')),
+    UNIQUE (ward_id, bed_no)
+);
+
+CREATE TABLE IF NOT EXISTS admissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    patient_id INTEGER NOT NULL REFERENCES patients(id),
+    bed_id INTEGER NOT NULL REFERENCES beds(id),
+    attending_doctor_id INTEGER REFERENCES staff(id),
+    reason TEXT,
+    admitted_at TEXT NOT NULL DEFAULT (datetime('now')),
+    expected_discharge TEXT,
+    discharged_at TEXT,
+    discharge_summary TEXT,
+    status TEXT NOT NULL DEFAULT 'admitted' CHECK (status IN ('admitted','discharged'))
 );
 
 CREATE TABLE IF NOT EXISTS invoices (
@@ -218,36 +249,6 @@ CREATE TABLE IF NOT EXISTS stock_movements (
     change INTEGER NOT NULL,
     reason TEXT NOT NULL,
     ts TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
--- ---------- Beds & admissions ----------
-CREATE TABLE IF NOT EXISTS wards (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT UNIQUE NOT NULL,
-    ward_type TEXT NOT NULL CHECK (ward_type IN ('general','icu','maternity','pediatric','private','isolation')),
-    gender_policy TEXT DEFAULT 'mixed' CHECK (gender_policy IN ('male','female','mixed')),
-    daily_rate REAL NOT NULL DEFAULT 500
-);
-
-CREATE TABLE IF NOT EXISTS beds (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    ward_id INTEGER NOT NULL REFERENCES wards(id),
-    bed_no TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'available' CHECK (status IN ('available','occupied','cleaning','maintenance')),
-    UNIQUE (ward_id, bed_no)
-);
-
-CREATE TABLE IF NOT EXISTS admissions (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    patient_id INTEGER NOT NULL REFERENCES patients(id),
-    bed_id INTEGER NOT NULL REFERENCES beds(id),
-    attending_doctor_id INTEGER REFERENCES staff(id),
-    reason TEXT,
-    admitted_at TEXT NOT NULL DEFAULT (datetime('now')),
-    expected_discharge TEXT,
-    discharged_at TEXT,
-    discharge_summary TEXT,
-    status TEXT NOT NULL DEFAULT 'admitted' CHECK (status IN ('admitted','discharged'))
 );
 
 -- ---------- AI ----------

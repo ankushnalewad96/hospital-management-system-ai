@@ -5,7 +5,7 @@ from flask import Blueprint, g, jsonify, request
 from .. import db, services
 from ..ai.clinical import check_prescription, forecast_stock
 from ..auth import ApiError, audit, roles_required
-from ..utils import body, get_or_404, pick, require
+from ..utils import body, get_or_404, pick, require, filter_value
 
 bp = Blueprint("pharmacy", __name__, url_prefix="/api/pharmacy")
 MED_FIELDS = ("code", "name", "generic_name", "form", "strength", "unit_price", "stock_qty", "reorder_level",
@@ -127,7 +127,7 @@ def list_rx():
     for f in ("status", "patient_id"):
         if request.args.get(f):
             sql += f" AND p.{f} = ?"
-            args.append(request.args[f])
+            args.append(filter_value(f))
     return jsonify(db.query(sql + " ORDER BY p.id DESC LIMIT 200", args))
 
 

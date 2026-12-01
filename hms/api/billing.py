@@ -3,7 +3,7 @@ from flask import Blueprint, jsonify, request
 from .. import db, services
 from ..ai.clinical import precheck_claim, suggest_icd10
 from ..auth import ApiError, audit, roles_required
-from ..utils import body, get_or_404, paginate, pick, require
+from ..utils import body, get_or_404, paginate, pick, require, filter_value
 
 bp = Blueprint("billing", __name__, url_prefix="/api/billing")
 BILLING = ("billing", "receptionist")
@@ -51,7 +51,7 @@ def list_invoices():
     for f in ("patient_id", "status", "claim_status"):
         if request.args.get(f):
             sql += f" AND i.{f} = ?"
-            args.append(request.args[f])
+            args.append(filter_value(f))
     return jsonify(db.query(sql + " ORDER BY i.id DESC LIMIT ? OFFSET ?", (*args, limit, offset)))
 
 

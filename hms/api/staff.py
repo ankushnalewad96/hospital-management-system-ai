@@ -5,7 +5,7 @@ from flask import Blueprint, jsonify, request
 from .. import db
 from ..auth import ApiError, audit, roles_required
 from ..uae import normalize_uae_phone
-from ..utils import body, get_or_404, pick, require
+from ..utils import body, filter_value, get_or_404, pick, require
 
 bp = Blueprint("staff", __name__, url_prefix="/api")
 
@@ -58,7 +58,7 @@ def list_staff():
     for f, col in (("role", "s.role"), ("department", "d.code"), ("department_id", "s.department_id")):
         if request.args.get(f):
             sql += f" AND {col} = ?"
-            args.append(request.args[f])
+            args.append(filter_value(f) if f == "department_id" else request.args[f])
     if request.args.get("language"):
         sql += " AND (',' || s.languages || ',') LIKE ?"
         args.append(f"%,{request.args['language']},%")

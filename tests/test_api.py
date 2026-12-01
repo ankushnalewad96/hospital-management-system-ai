@@ -155,6 +155,9 @@ def test_receptionist_emergency_and_faq_and_arabic(client):
     assert r["intent"] == "emergency" and "998" in r["reply"]
     r = client.post("/api/ai/receptionist", json={"message": "Do you have parking?"}).json
     assert r["intent"] == "faq" and r["sources"]
+    r = client.post("/api/ai/receptionist", json={"message": "Hi, is there parking?"}).json
+    assert r["intent"] == "faq" and "parking" in r["reply"].lower()  # greeting + question answers the question
+    assert client.post("/api/ai/receptionist", json={"message": "good morning, how are you?"}).json["intent"] == "greet"
     r = client.post("/api/ai/receptionist", json={"message": "هل تقبلون التأمين؟"}).json
     assert r["language"] == "ar" and r["intent"] == "faq"
     r = client.post("/api/ai/receptionist", json={"message": "can I talk to a real person"}).json

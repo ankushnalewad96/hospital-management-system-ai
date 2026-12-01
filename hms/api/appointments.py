@@ -6,7 +6,7 @@ from .. import db, services
 from ..ai import scheduler
 from ..ai.triage import triage
 from ..auth import FRONT_DESK, ApiError, audit, roles_required
-from ..utils import body, paginate, parse_dt, require
+from ..utils import body, paginate, parse_dt, require, filter_value
 
 bp = Blueprint("appointments", __name__, url_prefix="/api/appointments")
 
@@ -28,7 +28,7 @@ def list_appointments():
     for f in ("doctor_id", "patient_id", "status", "department_id"):
         if request.args.get(f):
             sql += f" AND a.{f} = ?"
-            args.append(request.args[f])
+            args.append(filter_value(f))
     if request.args.get("min_no_show_risk"):
         sql += " AND a.no_show_risk >= ?"
         args.append(float(request.args["min_no_show_risk"]))

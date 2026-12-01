@@ -1,8 +1,9 @@
 # AI Hospital Management System — UAE Edition
 
 An AI-powered hospital management system for clinics and hospitals in Dubai and
-the wider UAE. It runs with **Flask + SQLite**, needs **no external AI API keys**,
-and works in **English and Arabic**.
+the wider UAE. It runs on **Flask** with **PostgreSQL** (production) or
+**SQLite** (development), needs **no external AI API keys**, works in
+**English and Arabic**, and lets patients book on **WhatsApp**.
 
 ## Features
 
@@ -14,9 +15,11 @@ and works in **English and Arabic**.
 | **Billing** | AED tax invoices, VAT (0% for treatment and preventive care, 5% for cosmetic and unregistered items), insurer co-pay split, payments, insurance claim pre-check and claim lifecycle |
 | **Pharmacy** | Medicine stock, prescriptions with allergy and interaction checks (blocks unsafe ones without an override reason), dispensing with automatic invoice, reorder and expiry forecast |
 | **Beds & admissions** | Wards with gender policy, AI bed allocation (ICU, maternity, pediatric, isolation), transfer, discharge with bed-day billing, 24-hour occupancy forecast |
+| **WhatsApp** | Patients book, check and cancel on WhatsApp with tap-to-pick lists; recognised by their number; emergencies screened; staff inbox with human handoff; template reminders with STOP/START opt-out. See [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) |
 | **AI Receptionist** | Bilingual chat that detects emergencies (directs to 998), triages symptoms, identifies patients by Emirates ID, mobile or MRN, registers new patients, books, lists and cancels appointments, and answers FAQs |
 | **RAG knowledge base** | BM25 search over `knowledge/*.md` plus documents added through the API. Answers are taken word-for-word from your documents and cite the source, so the bot cannot make up policies |
-| **Security** | Token auth, 6 roles, audit log of every patient-record access, security headers |
+| **Security** | 6 roles, two-step login (authenticator app), password policy and expiry, account lockout, idle sign-out, hashed session tokens, rate limiting, audit log of every patient-record access, production safety checks. See [docs/SECURITY_AND_OPERATIONS.md](docs/SECURITY_AND_OPERATIONS.md) |
+| **Operations** | PostgreSQL or SQLite with versioned migrations, encrypted and verifiable backups, restore, `check-config` |
 
 ## Quick start
 
@@ -41,14 +44,38 @@ fictional demo data. Demo logins (change these before any real use):
 | pharmacy | Demo@12345 | pharmacist |
 | billing | Demo@12345 | billing |
 
-Set `HMS_SEED_DEMO_DATA=0` for a clean production database. Copy `.env.example`
-to `.env` to configure the facility name, licence number, TRN and regulator.
+Copy `.env.example` to `.env` to configure the facility, database, WhatsApp
+and security settings.
+
+## Production
+
+```bash
+export HMS_ENV=production HMS_SEED_DEMO_DATA=0 HMS_SECRET_KEY=<32+ random chars>
+export HMS_DATABASE_URL=postgresql://hms:<password>@<host>:5432/hms
+export HMS_BACKUP_KEY=$(flask --app run backup-key) HMS_MFA_REQUIRED_ROLES=admin,doctor,billing
+flask --app run check-config
+flask --app run migrate
+flask --app run create-admin <username>
+gunicorn -w 4 -b 127.0.0.1:8000 run:app
+```
+
+The app refuses to start in production with a weak secret key or demo data.
+Full checklist: [docs/SECURITY_AND_OPERATIONS.md](docs/SECURITY_AND_OPERATIONS.md).
+
+| Command (`flask --app run ...`) | Purpose |
+|---|---|
+| `migrate` | Create or upgrade the database schema |
+| `create-admin <user>` | Create an administrator |
+| `check-config` | Production-readiness warnings |
+| `backup-key` / `backup` / `verify-backup <file>` / `restore <file> --target ...` | Encrypted backups |
+| `send-reminders [--date YYYY-MM-DD]` | WhatsApp appointment reminders (run daily) |
 
 ## Tests
 
 ```bash
-pip install pytest
-pytest -q
+pip install -r requirements-dev.txt
+pytest -q                                                        # SQLite
+HMS_TEST_DATABASE_URL=postgresql://user@localhost/hms_test pytest  # PostgreSQL (database is wiped)
 ```
 
 ## API overview
@@ -58,7 +85,9 @@ from `POST /api/auth/login`.
 
 | Area | Endpoints |
 |---|---|
-| Auth | `POST /auth/login`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/users`, `GET /auth/audit` |
+| Auth | `POST /auth/login`, `POST /auth/login/mfa`, `POST /auth/logout`, `GET /auth/me`, `POST /auth/password`, `POST /auth/mfa/setup`, `POST /auth/mfa/enable`, `POST /auth/mfa/disable` |
+| Admin | `GET/POST /auth/users`, `POST /auth/users/<id>/unlock`, `.../reset-password`, `.../reset-mfa`, `.../deactivate`, `GET /auth/audit` |
+| WhatsApp | `GET/POST /webhooks/whatsapp` (Meta), `GET /whatsapp/status`, `GET /whatsapp/conversations`, `GET /whatsapp/conversations/<wa_id>`, `POST .../reply`, `POST .../resolve`, `POST /whatsapp/reminders` |
 | Patients | `GET/POST /patients`, `GET /patients/lookup`, `GET/PATCH /patients/<id>`, `GET/POST /patients/<id>/encounters` |
 | Staff | `GET/POST /departments`, `GET/POST /staff`, `GET/PATCH /staff/<id>`, `GET /staff/<id>/schedule`, `GET /staff/license-alerts` |
 | Appointments | `GET/POST /appointments`, `GET /appointments/slots`, `GET /appointments/<id>`, `POST /appointments/<id>/status`, `POST /appointments/<id>/reschedule` |
@@ -82,9 +111,13 @@ curl -s localhost:5000/api/ai/receptionist -H 'Content-Type: application/json' \
 hms/
   __init__.py        app factory
   config.py          settings (facility, regulator, TRN, hours)
-  schema.sql         database schema
-  db.py              SQLite helpers
-  auth.py            tokens, roles, audit log
+  schema.sql         base database schema
+  migrations.py      versioned schema changes
+  db.py              SQLite / PostgreSQL access layer
+  auth.py            login, two-step login, roles, audit log
+  security.py        TOTP, password policy, rate limiting, encryption
+  backup.py cli.py   encrypted backups and admin commands
+  integrations/      WhatsApp Cloud API channel
   services.py        shared business logic
   uae.py             Emirates ID, phone, VAT, AED helpers
   seed.py            demo data
@@ -92,7 +125,7 @@ hms/
   ai/                triage, scheduler, noshow, rag, receptionist, clinical
   templates/ static/ staff console and chat UI
 knowledge/           Markdown knowledge base for RAG (edit to match your hospital)
-docs/UAE_MARKET_READINESS.md
+docs/               UAE readiness, WhatsApp setup, security & operations
 tests/
 ```
 
@@ -110,4 +143,4 @@ tests/
 Triage and drug-safety outputs are decision support, not diagnoses. A licensed
 clinician must review them. See `docs/UAE_MARKET_READINESS.md` for what is
 still needed before going live in Dubai: UAE hosting, NABIDH and eClaimLink
-integration, and security hardening.
+integration, and a penetration test.

@@ -46,6 +46,7 @@ function applyLang() {
 
 function add(text, who, extra = {}) {
   const div = document.createElement("div");
+  div.dir = "auto";
   div.className = "msg " + who + (extra.intent === "emergency" ? " emergency" : "");
   div.textContent = text;
   if (extra.sources && extra.sources.length) {

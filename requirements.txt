@@ -1,2 +1,5 @@
 Flask>=3.0,<4
 python-dotenv>=1.0
+cryptography>=42          # backups and two-step-login secrets are encrypted with Fernet
+psycopg[binary]>=3.1      # PostgreSQL driver (production database)
+gunicorn>=22              # production web server

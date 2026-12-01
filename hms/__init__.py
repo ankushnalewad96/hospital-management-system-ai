@@ -1,4 +1,6 @@
 """AI-powered Hospital Management System (UAE edition)."""
+import logging
+
 from flask import Flask, jsonify, render_template, request
 from werkzeug.exceptions import HTTPException
 
@@ -6,7 +8,8 @@ from . import db
 from .auth import ApiError
 from .config import Config
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
+log = logging.getLogger(__name__)
 
 
 def create_app(config_object=None, **overrides):
@@ -16,12 +19,23 @@ def create_app(config_object=None, **overrides):
     app.json.ensure_ascii = False  # keep Arabic readable in JSON
     app.json.sort_keys = False
 
+    from .cli import production_problems, register as register_cli
+    if app.config["ENV"] == "production":
+        errors = [m for level, m in production_problems(app.config) if level == "ERROR"]
+        if errors:
+            raise RuntimeError("Refusing to start in production:\n - " + "\n - ".join(errors))
+        for level, m in production_problems(app.config):
+            log.warning(m)
+
     db.configure(app)
 
     from .api import ai, appointments, beds, billing, patients, pharmacy, staff
     from .auth import bp as auth_bp
-    for bp in (auth_bp, patients.bp, staff.bp, appointments.bp, billing.bp, pharmacy.bp, beds.bp, ai.bp):
+    from .integrations import whatsapp
+    for bp in (auth_bp, patients.bp, staff.bp, appointments.bp, billing.bp, pharmacy.bp, beds.bp, ai.bp,
+               whatsapp.webhook_bp, whatsapp.api_bp):
         app.register_blueprint(bp)
+    register_cli(app)
 
     @app.errorhandler(ApiError)
     def _api_error(e):
@@ -41,6 +55,9 @@ def create_app(config_object=None, **overrides):
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
         resp.headers.setdefault("Referrer-Policy", "same-origin")
+        resp.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        if app.config["ENV"] == "production":
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         if request.path.startswith("/api/"):
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp
@@ -56,10 +73,13 @@ def create_app(config_object=None, **overrides):
     @app.get("/api/health")
     def health():
         return jsonify({"status": "ok", "version": __version__, "facility": app.config["FACILITY_NAME"],
-                        "regulator": app.config["REGULATOR"]})
+                        "regulator": app.config["REGULATOR"], "database": db.dialect().name})
 
     with app.app_context():
-        db.init_db()
+        if app.config["AUTO_MIGRATE"]:
+            db.migrate()
+        elif db.schema_version() < db.latest_version():
+            raise RuntimeError("Database schema is out of date: run `flask --app run migrate`")
         if app.config.get("SEED_DEMO_DATA"):
             from .seed import seed_if_empty
             seed_if_empty()

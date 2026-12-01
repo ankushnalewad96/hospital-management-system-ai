@@ -20,6 +20,7 @@
     <h3 data-i18n="signIn">Sign in</h3>
     <input id="username" placeholder="Username" autocomplete="username">
     <input id="password" type="password" placeholder="Password" autocomplete="current-password">
+    <input id="mfaCode" class="hidden" inputmode="numeric" maxlength="6" placeholder="6-digit code from your authenticator app" autocomplete="one-time-code">
     <button type="submit" data-i18n="signIn">Sign in</button>
     <div class="error" id="loginErr"></div>
   </form>
@@ -39,7 +40,12 @@ const T = {
        bedsTitle: "Bed status", search: "Search", register: "Register patient", first: "First name", last: "Last name", eid: "Emirates ID",
        phone: "UAE mobile", dob: "Date of birth", gender: "Gender", symptoms: "Symptoms / reason", findSlots: "AI: find best slots",
        book: "Book", patientId: "Patient ID", date: "Date", occupancy: "Occupancy", forecast: "Forecast 24h", reorder: "AI reorder forecast",
-       invoices: "Invoices", claimCheck: "Claim check", none: "Nothing here"},
+       invoices: "Invoices", claimCheck: "Claim check", none: "Nothing here",
+       whatsapp: "WhatsApp", account: "Account", needsHuman: "Needs staff", reply: "Reply", resolve: "Hand back to AI",
+       sendReminders: "Send tomorrow's reminders", changePw: "Change password", currentPw: "Current password", newPw: "New password",
+       mfa: "Two-step login", mfaOn: "Two-step login is ON", mfaSetup: "Set up two-step login", mfaKey: "Add this key to Google or Microsoft Authenticator, then enter the 6-digit code:",
+       enable: "Enable", saved: "Saved", actionRequired: "Before you continue:", password_change_required: "change your temporary password",
+       password_expired: "your password has expired, choose a new one", mfa_setup_required: "your role requires two-step login"},
   ar: {console: "لوحة المستشفى", openChat: "الاستقبال الذكي", logout: "خروج", signIn: "تسجيل الدخول",
        overview: "نظرة عامة", patients: "المرضى", appointments: "المواعيد", beds: "الأسرّة", pharmacy: "الصيدلية", billing: "الفواتير",
        apptsToday: "مواعيد اليوم", patientsN: "المرضى", admitted: "المنومون", revenue: "إيرادات اليوم", outstanding: "مستحقات",
@@ -47,13 +53,19 @@ const T = {
        bedsTitle: "حالة الأسرّة", search: "بحث", register: "تسجيل مريض", first: "الاسم الأول", last: "اسم العائلة", eid: "الهوية الإماراتية",
        phone: "الهاتف المتحرك", dob: "تاريخ الميلاد", gender: "الجنس", symptoms: "الأعراض / السبب", findSlots: "اقتراح أفضل المواعيد",
        book: "احجز", patientId: "رقم المريض", date: "التاريخ", occupancy: "نسبة الإشغال", forecast: "توقع 24 ساعة", reorder: "توقع إعادة الطلب",
-       invoices: "الفواتير", claimCheck: "فحص المطالبة", none: "لا يوجد"},
+       invoices: "الفواتير", claimCheck: "فحص المطالبة", none: "لا يوجد",
+       whatsapp: "واتساب", account: "الحساب", needsHuman: "يحتاج موظف", reply: "رد", resolve: "إعادة للمساعد الذكي",
+       sendReminders: "إرسال تذكيرات الغد", changePw: "تغيير كلمة المرور", currentPw: "كلمة المرور الحالية", newPw: "كلمة المرور الجديدة",
+       mfa: "التحقق بخطوتين", mfaOn: "التحقق بخطوتين مفعّل", mfaSetup: "تفعيل التحقق بخطوتين", mfaKey: "أضف هذا المفتاح إلى تطبيق المصادقة ثم أدخل الرمز المكون من 6 أرقام:",
+       enable: "تفعيل", saved: "تم الحفظ", actionRequired: "قبل المتابعة:", password_change_required: "غيّر كلمة المرور المؤقتة",
+       password_expired: "انتهت صلاحية كلمة المرور", mfa_setup_required: "دورك يتطلب التحقق بخطوتين"},
 };
 let lang = localStorage.getItem("hms_lang") || "en";
 let token = sessionStorage.getItem("hms_token");
 let me = null;
 const t = k => T[lang][k] || k;
 const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const localTime = s => s ? new Date(s.replace(" ", "T") + "Z").toLocaleString(lang === "ar" ? "ar-AE" : "en-AE", {dateStyle: "medium", timeStyle: "short"}) : "";
 const aed = n => (lang === "ar" ? "" : "AED ") + Number(n || 0).toLocaleString(lang === "ar" ? "ar-AE" : "en-AE", {minimumFractionDigits: 2}) + (lang === "ar" ? " د.إ" : "");
 
 async function api(path, opts = {}) {
@@ -78,12 +90,15 @@ const TABS = {
   beds: ["admin", "doctor", "nurse", "receptionist"],
   pharmacy: ["admin", "pharmacist", "doctor"],
   billing: ["admin", "billing", "receptionist"],
+  whatsapp: ["admin", "doctor", "nurse", "receptionist"],
+  account: ["admin", "doctor", "nurse", "receptionist", "pharmacist", "billing"],
 };
 let current = "overview";
 
 function renderTabs() {
   const nav = document.getElementById("tabs"); nav.innerHTML = "";
-  Object.entries(TABS).filter(([, roles]) => roles.includes(me.role)).forEach(([key]) => {
+  const restricted = me.restrictions && me.restrictions.length;
+  Object.entries(TABS).filter(([key, roles]) => roles.includes(me.role) && (!restricted || key === "account")).forEach(([key]) => {
     const b = document.createElement("button"); b.textContent = t(key); b.className = key === current ? "active" : "";
     b.onclick = () => { current = key; renderTabs(); render(); }; nav.appendChild(b);
   });
@@ -181,6 +196,64 @@ const views = {
   },
 };
 
+views.whatsapp = async function (v) {
+  const convs = await api("/api/whatsapp/conversations");
+  v.innerHTML = `<div class="card"><div class="row"><h3 style="flex:1">${t("whatsapp")}</h3>
+      ${me.role === "receptionist" || me.role === "admin" ? `<button class="secondary" id="remind">${t("sendReminders")}</button>` : ""}</div>
+    <div id="rmsg"></div>
+    ${table(convs, [["Patient", r => h(r.patient_name || "—")], ["WhatsApp", r => "+" + h(r.wa_id)], ["Last message", r => h(localTime(r.last_user_message_at))],
+      ["", r => r.needs_human ? `<span class="pill bad">${t("needsHuman")}</span>` : ""], ["", r => `<button class="secondary" data-open="${h(r.wa_id)}">Open</button>`]])}</div>
+    <div class="card section hidden" id="conv"></div>`;
+  const rb = document.getElementById("remind");
+  if (rb) rb.onclick = async () => { try { const r = await api("/api/whatsapp/reminders", {method: "POST", body: "{}"});
+    document.getElementById("rmsg").innerHTML = `<p class="pill ok">${r.sent}/${r.eligible} sent${r.failed ? ", " + r.failed + " failed" : ""}</p>`;
+  } catch (e) { document.getElementById("rmsg").innerHTML = `<p class="error">${h(e.message)}</p>`; } };
+  v.querySelectorAll("button[data-open]").forEach(b => b.onclick = () => openConv(b.dataset.open));
+};
+
+async function openConv(waId) {
+  const box = document.getElementById("conv"); box.classList.remove("hidden");
+  const msgs = await api(`/api/whatsapp/conversations/${encodeURIComponent(waId)}`);
+  box.innerHTML = `<h3>+${h(waId)}</h3><div class="msgs" style="max-height:360px">${msgs.map(m =>
+      `<div dir="auto" class="msg ${m.direction === "in" ? "bot" : "user"}">${h(m.body || "[" + m.msg_type + "]")}${m.status === "failed" ? `<div class="src">⚠ ${h(m.error)}</div>` : ""}</div>`).join("")}</div>
+    <div class="row section"><input id="replyText" style="flex:4"><button id="sendReply">${t("reply")}</button><button class="secondary" id="resolveBtn">${t("resolve")}</button></div><div id="cmsg"></div>`;
+  document.getElementById("sendReply").onclick = async () => {
+    try { await api(`/api/whatsapp/conversations/${encodeURIComponent(waId)}/reply`, {method: "POST", body: JSON.stringify({text: document.getElementById("replyText").value})}); openConv(waId); }
+    catch (e) { document.getElementById("cmsg").innerHTML = `<p class="error">${h(e.message)}</p>`; } };
+  document.getElementById("resolveBtn").onclick = async () => { await api(`/api/whatsapp/conversations/${encodeURIComponent(waId)}/resolve`, {method: "POST"}); render(); };
+}
+
+views.account = async function (v) {
+  me = await api("/api/auth/me");
+  const notice = me.restrictions.length ? `<div class="card" style="border-color:var(--warn)"><b>${t("actionRequired")}</b> ${me.restrictions.map(r => h(t(r))).join("; ")}</div>` : "";
+  v.innerHTML = notice + `<div class="grid section">
+    <form class="card" id="pwForm"><h3>${t("changePw")}</h3>
+      <label>${t("currentPw")}</label><input type="password" name="current_password" autocomplete="current-password">
+      <label class="section">${t("newPw")}</label><input type="password" name="new_password" autocomplete="new-password">
+      <p class="muted">12+ characters with upper and lower case, a number and a symbol.</p>
+      <button>${t("changePw")}</button><div id="pwMsg"></div></form>
+    <div class="card"><h3>${t("mfa")}</h3><div id="mfaBox">${me.mfa_enabled ? `<p class="pill ok">${t("mfaOn")}</p>` : `<button id="mfaStart">${t("mfaSetup")}</button>`}</div></div></div>`;
+  document.getElementById("pwForm").onsubmit = async e => { e.preventDefault();
+    try { await api("/api/auth/password", {method: "POST", body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
+      document.getElementById("pwMsg").innerHTML = `<p class="pill ok">${t("saved")}</p>`; e.target.reset(); refreshMe();
+    } catch (err) { document.getElementById("pwMsg").innerHTML = `<p class="error">${h(err.message)}</p>`; } };
+  const ms = document.getElementById("mfaStart");
+  if (ms) ms.onclick = async () => {
+    const s = await api("/api/auth/mfa/setup", {method: "POST"});
+    document.getElementById("mfaBox").innerHTML = `<p>${t("mfaKey")}</p><p><code style="font-size:16px;letter-spacing:2px">${h(s.secret.match(/.{1,4}/g).join(" "))}</code></p>
+      <div class="row"><input id="mfaEnableCode" inputmode="numeric" maxlength="6" placeholder="123456"><button id="mfaEnable">${t("enable")}</button></div><div id="mfaMsg"></div>`;
+    document.getElementById("mfaEnable").onclick = async () => {
+      try { await api("/api/auth/mfa/enable", {method: "POST", body: JSON.stringify({code: document.getElementById("mfaEnableCode").value})}); refreshMe(); }
+      catch (err) { document.getElementById("mfaMsg").innerHTML = `<p class="error">${h(err.message)}</p>`; } };
+  };
+};
+
+async function refreshMe() {
+  me = await api("/api/auth/me");
+  if (!me.restrictions.length && current === "account") { renderTabs(); }
+  render();
+}
+
 async function render() {
   const v = document.getElementById("view"); v.innerHTML = '<p class="muted">…</p>';
   try { await views[current](v); } catch (e) { v.innerHTML = `<p class="error">${h(e.message)}</p>`; }
@@ -192,6 +265,7 @@ async function start() {
   document.getElementById("app").classList.remove("hidden");
   document.getElementById("logout").classList.remove("hidden");
   document.getElementById("who").textContent = `${me.full_name} · ${me.role}`;
+  if (me.restrictions && me.restrictions.length) current = "account";
   renderTabs(); render();
 }
 
@@ -200,12 +274,22 @@ function logout() {
   token = null; sessionStorage.removeItem("hms_token"); location.reload();
 }
 
+let mfaToken = null;
 document.getElementById("loginForm").onsubmit = async e => {
   e.preventDefault();
-  const res = await fetch("/api/auth/login", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({username: document.getElementById("username").value, password: document.getElementById("password").value})});
+  const err = document.getElementById("loginErr"); err.textContent = "";
+  const [url, payload] = mfaToken
+    ? ["/api/auth/login/mfa", {mfa_token: mfaToken, code: document.getElementById("mfaCode").value}]
+    : ["/api/auth/login", {username: document.getElementById("username").value, password: document.getElementById("password").value}];
+  const res = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload)});
   const data = await res.json();
-  if (!res.ok) { document.getElementById("loginErr").textContent = data.error; return; }
+  if (!res.ok) { err.textContent = data.error; if (res.status === 401 && mfaToken && /expired/.test(data.error)) location.reload(); return; }
+  if (data.mfa_required) {
+    mfaToken = data.mfa_token;
+    ["username", "password"].forEach(id => document.getElementById(id).classList.add("hidden"));
+    const c = document.getElementById("mfaCode"); c.classList.remove("hidden"); c.focus();
+    return;
+  }
   token = data.token; sessionStorage.setItem("hms_token", token); start();
 };
 document.getElementById("logout").onclick = logout;

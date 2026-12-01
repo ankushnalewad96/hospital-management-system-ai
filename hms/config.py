@@ -9,10 +9,21 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _bool(name, default):
+    return os.environ.get(name, "1" if default else "0").lower() in ("1", "true", "yes", "on")
+
+
 class Config:
+    ENV = os.environ.get("HMS_ENV", "development")  # development | production
     SECRET_KEY = os.environ.get("HMS_SECRET_KEY", "change-me-in-production")
+
+    # Database: HMS_DATABASE_URL=postgresql://... for production; SQLite file otherwise
+    DATABASE_URL = os.environ.get("HMS_DATABASE_URL", "")
     DATABASE = os.environ.get("HMS_DATABASE", str(BASE_DIR / "instance" / "hms.sqlite3"))
     KNOWLEDGE_DIR = os.environ.get("HMS_KNOWLEDGE_DIR", str(BASE_DIR / "knowledge"))
+    BACKUP_DIR = os.environ.get("HMS_BACKUP_DIR", str(BASE_DIR / "instance" / "backups"))
+    BACKUP_KEY = os.environ.get("HMS_BACKUP_KEY", "")          # Fernet key; see `flask --app run backup-key`
+    BACKUP_RETENTION_DAYS = int(os.environ.get("HMS_BACKUP_RETENTION_DAYS", 35))
 
     # Facility / market settings
     FACILITY_NAME = os.environ.get("HMS_FACILITY_NAME", "Al Noor Smart Hospital")
@@ -25,18 +36,52 @@ class Config:
     DEFAULT_LANGUAGE = os.environ.get("HMS_DEFAULT_LANGUAGE", "en")  # en | ar
     EMERGENCY_NUMBER = "998"  # UAE ambulance
 
-    # Working week in the UAE is Monday-Friday (Python weekday 0-4); clinics often open Saturday.
     CLINIC_DAYS = [0, 1, 2, 3, 4, 5]
     CLINIC_OPEN_HOUR = int(os.environ.get("HMS_CLINIC_OPEN_HOUR", 8))
     CLINIC_CLOSE_HOUR = int(os.environ.get("HMS_CLINIC_CLOSE_HOUR", 20))
     SLOT_MINUTES = int(os.environ.get("HMS_SLOT_MINUTES", 20))
-
-    TOKEN_TTL_HOURS = int(os.environ.get("HMS_TOKEN_TTL_HOURS", 12))
-    SEED_DEMO_DATA = os.environ.get("HMS_SEED_DEMO_DATA", "1") == "1"
+    SEED_DEMO_DATA = _bool("HMS_SEED_DEMO_DATA", True)
+    # With several server processes, run `flask --app run migrate` once per deploy and set this to 0
+    AUTO_MIGRATE = _bool("HMS_AUTO_MIGRATE", True)
     TESTING = False
+
+    # Security
+    TOKEN_TTL_HOURS = int(os.environ.get("HMS_TOKEN_TTL_HOURS", 12))
+    TOKEN_IDLE_MINUTES = int(os.environ.get("HMS_TOKEN_IDLE_MINUTES", 30))
+    PASSWORD_MIN_LENGTH = int(os.environ.get("HMS_PASSWORD_MIN_LENGTH", 12))
+    PASSWORD_MAX_AGE_DAYS = int(os.environ.get("HMS_PASSWORD_MAX_AGE_DAYS", 90))  # 0 disables expiry
+    LOCKOUT_THRESHOLD = int(os.environ.get("HMS_LOCKOUT_THRESHOLD", 5))
+    LOCKOUT_MINUTES = int(os.environ.get("HMS_LOCKOUT_MINUTES", 15))
+    # Roles that must use two-step login (TOTP authenticator app). Empty = optional for everyone.
+    MFA_REQUIRED_ROLES = [r for r in os.environ.get("HMS_MFA_REQUIRED_ROLES", "").split(",") if r]
+    MFA_ISSUER = os.environ.get("HMS_MFA_ISSUER", "HMS")
+    RATE_LIMIT_PUBLIC_PER_MIN = int(os.environ.get("HMS_RATE_LIMIT_PUBLIC_PER_MIN", 30))
+    RATE_LIMIT_LOGIN_PER_MIN = int(os.environ.get("HMS_RATE_LIMIT_LOGIN_PER_MIN", 10))
+
+    # WhatsApp Cloud API (Meta)
+    WHATSAPP_ENABLED = _bool("HMS_WHATSAPP_ENABLED", False)
+    WHATSAPP_VERIFY_TOKEN = os.environ.get("HMS_WHATSAPP_VERIFY_TOKEN", "")
+    WHATSAPP_APP_SECRET = os.environ.get("HMS_WHATSAPP_APP_SECRET", "")
+    WHATSAPP_ACCESS_TOKEN = os.environ.get("HMS_WHATSAPP_ACCESS_TOKEN", "")
+    WHATSAPP_PHONE_NUMBER_ID = os.environ.get("HMS_WHATSAPP_PHONE_NUMBER_ID", "")
+    WHATSAPP_GRAPH_VERSION = os.environ.get("HMS_WHATSAPP_GRAPH_VERSION", "v24.0")
+    WHATSAPP_REMINDER_TEMPLATE = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE", "appointment_reminder")
+    WHATSAPP_REMINDER_TEMPLATE_LANG_EN = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE_LANG_EN", "en")
+    WHATSAPP_REMINDER_TEMPLATE_LANG_AR = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE_LANG_AR", "ar")
 
 
 class TestConfig(Config):
     TESTING = True
+    ENV = "testing"
+    DATABASE_URL = os.environ.get("HMS_TEST_DATABASE_URL", "")
     DATABASE = ":memory:"
     SEED_DEMO_DATA = True
+    PASSWORD_MAX_AGE_DAYS = 0
+    RATE_LIMIT_PUBLIC_PER_MIN = 10_000
+    RATE_LIMIT_LOGIN_PER_MIN = 10_000
+    WHATSAPP_ENABLED = True
+    WHATSAPP_VERIFY_TOKEN = "test-verify-token"
+    WHATSAPP_APP_SECRET = "test-app-secret"
+    WHATSAPP_ACCESS_TOKEN = "test-access-token"
+    WHATSAPP_PHONE_NUMBER_ID = "123456789"
+    BACKUP_KEY = ""

@@ -42,3 +42,14 @@ def get_or_404(table, row_id, label=None):
     if not row:
         raise ApiError(f"{label or table.rstrip('s').title()} not found", 404)
     return row
+
+
+def filter_value(name):
+    """Query-string filter value; *_id filters are integers (PostgreSQL will not compare int to text)."""
+    v = request.args[name]
+    if name.endswith("_id"):
+        try:
+            return int(v)
+        except ValueError:
+            raise ApiError(f"{name} must be an integer", 422)
+    return v

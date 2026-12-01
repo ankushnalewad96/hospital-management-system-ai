@@ -165,10 +165,11 @@ def seed_if_empty():
                                    "status": status, "reason": "follow-up"}, commit=False)
     db.get_db().commit()
 
-    create_user("admin", "Admin@12345", "System Administrator", "admin")
-    create_user("dr.ahmed", "Demo@12345", DOCTORS[0][0], "doctor", doctor_ids[0])
-    create_user("nurse.fatima", "Demo@12345", "Fatima Begum", "nurse", nurse)
-    create_user("reception", "Demo@12345", "Grace Dela Cruz", "receptionist", recep)
-    create_user("pharmacy", "Demo@12345", "Ravi Menon", "pharmacist", pharm)
-    create_user("billing", "Demo@12345", "Hassan Qureshi", "billing", bill)
+    demo = {"enforce_policy": False}  # demo passwords only; production refuses to seed
+    create_user("admin", "Admin@12345", "System Administrator", "admin", **demo)
+    create_user("dr.ahmed", "Demo@12345", DOCTORS[0][0], "doctor", doctor_ids[0], **demo)
+    create_user("nurse.fatima", "Demo@12345", "Fatima Begum", "nurse", nurse, **demo)
+    create_user("reception", "Demo@12345", "Grace Dela Cruz", "receptionist", recep, **demo)
+    create_user("pharmacy", "Demo@12345", "Ravi Menon", "pharmacist", pharm, **demo)
+    create_user("billing", "Demo@12345", "Hassan Qureshi", "billing", bill, **demo)
     return True

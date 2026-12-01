@@ -7,7 +7,7 @@ from ..ai import rag
 from ..ai.clinical import check_prescription, suggest_icd10
 from ..ai.receptionist import Receptionist
 from ..ai.triage import triage
-from ..auth import ApiError, audit, roles_required
+from ..auth import ApiError, audit, rate_limit, roles_required
 from ..utils import body, require
 
 bp = Blueprint("ai", __name__, url_prefix="/api")
@@ -17,6 +17,7 @@ bp = Blueprint("ai", __name__, url_prefix="/api")
 @bp.post("/ai/receptionist")
 def receptionist():
     """Public chat endpoint for website widget / WhatsApp / kiosk."""
+    rate_limit("public_ai", current_app.config["RATE_LIMIT_PUBLIC_PER_MIN"])
     d = body()
     msg = str(d.get("message", ""))[:1000]
     bot = Receptionist(d.get("session_id"))
@@ -32,6 +33,7 @@ def chat_history(session_id):
 
 @bp.post("/ai/triage")
 def ai_triage():
+    rate_limit("public_ai", current_app.config["RATE_LIMIT_PUBLIC_PER_MIN"])
     d = body()
     require(d, "symptoms")
     return jsonify(triage(d["symptoms"], age=d.get("age"), pregnant=bool(d.get("pregnant")), lang=d.get("lang", "en")))
@@ -39,6 +41,7 @@ def ai_triage():
 
 @bp.post("/ai/ask")
 def ask():
+    rate_limit("public_ai", current_app.config["RATE_LIMIT_PUBLIC_PER_MIN"])
     d = body()
     require(d, "question")
     return jsonify(rag.answer(str(d["question"])[:500], current_app.config["KNOWLEDGE_DIR"]))
