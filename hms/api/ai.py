@@ -7,7 +7,7 @@ from ..ai import rag
 from ..ai.clinical import check_prescription, suggest_icd10
 from ..ai.receptionist import Receptionist
 from ..ai.triage import triage
-from ..auth import ApiError, audit, rate_limit, roles_required
+from ..auth import ApiError, audit, block_in_demo, rate_limit, roles_required
 from ..utils import body, require
 
 bp = Blueprint("ai", __name__, url_prefix="/api")
@@ -64,6 +64,7 @@ def kb_docs():
 @bp.post("/ai/kb/documents")
 @roles_required("admin")
 def kb_add():
+    block_in_demo("Editing the knowledge base")
     d = body()
     require(d, "title", "content")
     did = db.insert("kb_documents", {"title": d["title"], "content": d["content"], "language": d.get("language", "en")})
@@ -75,6 +76,7 @@ def kb_add():
 @bp.delete("/ai/kb/documents/<int:did>")
 @roles_required("admin")
 def kb_delete(did):
+    block_in_demo("Editing the knowledge base")
     db.execute("DELETE FROM kb_documents WHERE id = ?", (did,))
     rag.get_kb(current_app.config["KNOWLEDGE_DIR"], refresh=True)
     audit("delete", "kb_document", did)

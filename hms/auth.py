@@ -48,6 +48,12 @@ def client_ip():
     return request.remote_addr or "unknown"
 
 
+def block_in_demo(what="This action"):
+    """Public demo: keep the shared demo accounts and content usable for every visitor."""
+    if current_app.config.get("DEMO_MODE"):
+        raise ApiError(f"{what} is disabled in the public demo", 403, {"demo_mode": True})
+
+
 def rate_limit(bucket, limit):
     if not limiter.allow(f"{bucket}:{client_ip()}", limit):
         raise ApiError("Too many requests, please wait a minute and try again", 429)
@@ -189,14 +195,15 @@ def login():
         check_password_hash(generate_password_hash("x"), "y")  # keep timing similar for unknown users
         audit("login_failed", "user", detail=username, user={"username": username})
         raise generic
-    if user["locked_until"] and user["locked_until"] > _iso(_now()):
+    demo = current_app.config.get("DEMO_MODE")
+    if not demo and user["locked_until"] and user["locked_until"] > _iso(_now()):
         audit("login_locked", "user", user["id"], user=user)
         raise ApiError("Account temporarily locked after too many failed attempts", 423,
                        {"locked_until": user["locked_until"] + "Z"})
     if not check_password_hash(user["password_hash"], str(data.get("password", ""))):
         fails = (user["failed_logins"] or 0) + 1
         locked = None
-        if fails >= current_app.config["LOCKOUT_THRESHOLD"]:
+        if fails >= current_app.config["LOCKOUT_THRESHOLD"] and not demo:
             locked = _iso(_now() + timedelta(minutes=current_app.config["LOCKOUT_MINUTES"]))
             fails = 0
         db.execute("UPDATE users SET failed_logins = ?, locked_until = ? WHERE id = ?", (fails, locked, user["id"]))
@@ -248,6 +255,7 @@ def me():
 @bp.post("/password")
 @roles_required()
 def change_password():
+    block_in_demo("Changing passwords")
     d = request.get_json(silent=True) or {}
     user = db.query("SELECT * FROM users WHERE id = ?", (g.user["id"],), one=True)
     if not check_password_hash(user["password_hash"], str(d.get("current_password", ""))):
@@ -268,6 +276,7 @@ def change_password():
 @roles_required()
 def mfa_setup():
     """Start two-step login: returns a secret to scan into an authenticator app."""
+    block_in_demo("Two-step login setup")
     if g.user.get("mfa_enabled"):
         raise ApiError("Two-step login is already enabled", 409)
     secret = new_totp_secret()
@@ -280,6 +289,7 @@ def mfa_setup():
 @bp.post("/mfa/enable")
 @roles_required()
 def mfa_enable():
+    block_in_demo("Two-step login setup")
     row = db.query("SELECT mfa_secret FROM users WHERE id = ?", (g.user["id"],), one=True)
     if not row["mfa_secret"]:
         raise ApiError("Call /api/auth/mfa/setup first", 409)
@@ -294,6 +304,7 @@ def mfa_enable():
 @bp.post("/mfa/disable")
 @roles_required()
 def mfa_disable():
+    block_in_demo("Two-step login changes")
     d = request.get_json(silent=True) or {}
     row = db.query("SELECT * FROM users WHERE id = ?", (g.user["id"],), one=True)
     secret = decrypt_field(current_app.config["SECRET_KEY"], row["mfa_secret"]) if row["mfa_secret"] else None
@@ -317,6 +328,7 @@ def list_users():
 @bp.post("/users")
 @roles_required("admin")
 def add_user():
+    block_in_demo("Creating users")
     d = request.get_json(silent=True) or {}
     missing = [k for k in ("username", "password", "full_name", "role") if not d.get(k)]
     if missing:
@@ -351,6 +363,7 @@ def unlock_user(uid):
 @bp.post("/users/<int:uid>/reset-password")
 @roles_required("admin")
 def reset_password(uid):
+    block_in_demo("Resetting passwords")
     u = _user_or_404(uid)
     new = str((request.get_json(silent=True) or {}).get("temporary_password", ""))
     check_password_policy(new, u["username"])
@@ -364,6 +377,7 @@ def reset_password(uid):
 @bp.post("/users/<int:uid>/reset-mfa")
 @roles_required("admin")
 def reset_mfa(uid):
+    block_in_demo("Resetting two-step login")
     _user_or_404(uid)
     db.execute("UPDATE users SET mfa_enabled = 0, mfa_secret = NULL WHERE id = ?", (uid,))
     revoke_tokens(uid)
@@ -374,6 +388,7 @@ def reset_mfa(uid):
 @bp.post("/users/<int:uid>/deactivate")
 @roles_required("admin")
 def deactivate_user(uid):
+    block_in_demo("Deactivating users")
     if uid == g.user["id"]:
         raise ApiError("You cannot deactivate your own account", 409)
     _user_or_404(uid)

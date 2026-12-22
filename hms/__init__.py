@@ -64,16 +64,17 @@ def create_app(config_object=None, **overrides):
 
     @app.get("/")
     def index():
-        return render_template("dashboard.html", facility=app.config["FACILITY_NAME"])
+        return render_template("dashboard.html", facility=app.config["FACILITY_NAME"], demo=app.config["DEMO_MODE"])
 
     @app.get("/chat")
     def chat():
-        return render_template("chat.html", facility=app.config["FACILITY_NAME"])
+        return render_template("chat.html", facility=app.config["FACILITY_NAME"], demo=app.config["DEMO_MODE"])
 
     @app.get("/api/health")
     def health():
         return jsonify({"status": "ok", "version": __version__, "facility": app.config["FACILITY_NAME"],
-                        "regulator": app.config["REGULATOR"], "database": db.dialect().name})
+                        "regulator": app.config["REGULATOR"], "database": db.dialect().name,
+                        "demo_mode": app.config["DEMO_MODE"]})
 
     with app.app_context():
         if app.config["AUTO_MIGRATE"]:

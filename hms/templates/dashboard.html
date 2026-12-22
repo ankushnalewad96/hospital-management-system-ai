@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+{% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.</div>{% endif %}
 <header>
   <h1>{{ facility }} · <span data-i18n="console">Hospital Console</span></h1>
   <span class="who" id="who"></span>
@@ -23,6 +24,12 @@
     <input id="mfaCode" class="hidden" inputmode="numeric" maxlength="6" placeholder="6-digit code from your authenticator app" autocomplete="one-time-code">
     <button type="submit" data-i18n="signIn">Sign in</button>
     <div class="error" id="loginErr"></div>
+    {% if demo %}<div class="muted demo-logins">
+      <b>Demo logins</b> (try different roles):<br>
+      <code>admin</code> / <code>Admin@12345</code><br>
+      <code>dr.ahmed</code>, <code>nurse.fatima</code>, <code>reception</code>, <code>pharmacy</code>, <code>billing</code> / <code>Demo@12345</code><br>
+      Patient chat: <a href="/chat">/chat</a>
+    </div>{% endif %}
   </form>
 </section>
 

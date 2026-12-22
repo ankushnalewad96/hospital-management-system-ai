@@ -119,3 +119,25 @@ def test_production_refuses_unsafe_config():
 def test_security_headers(client):
     r = client.get("/api/health")
     assert r.headers["X-Content-Type-Options"] == "nosniff" and r.headers["Cache-Control"] == "no-store"
+
+
+def test_public_demo_mode_protects_shared_accounts(app, client, admin):
+    app.config["DEMO_MODE"] = True
+    page = client.get("/").get_data(as_text=True)
+    assert "fictional data" in page and "Admin@12345" in page
+    assert client.get("/api/health").json["demo_mode"] is True
+    # visitors cannot take over or lock the shared demo accounts
+    r = client.post("/api/auth/password", headers=admin, json={"current_password": "Admin@12345",
+                                                               "new_password": "Hijack!Passw0rd#1"})
+    assert r.status_code == 403 and r.json["details"]["demo_mode"]
+    assert client.post("/api/auth/mfa/setup", headers=admin).status_code == 403
+    assert client.post("/api/auth/users", headers=admin, json={"username": "x", "password": "Str0ng!Passw0rd#2026",
+                                                                "full_name": "X", "role": "admin"}).status_code == 403
+    assert client.post("/api/ai/kb/documents", headers=admin, json={"title": "t", "content": "c"}).status_code == 403
+    for _ in range(8):
+        client.post("/api/auth/login", json={"username": "reception", "password": "wrong"})
+    assert client.post("/api/auth/login", json={"username": "reception", "password": "Demo@12345"}).status_code == 200
+
+
+def test_demo_banner_hidden_by_default(client):
+    assert "fictional data" not in client.get("/").get_data(as_text=True)

@@ -41,6 +41,9 @@ class Config:
     CLINIC_CLOSE_HOUR = int(os.environ.get("HMS_CLINIC_CLOSE_HOUR", 20))
     SLOT_MINUTES = int(os.environ.get("HMS_SLOT_MINUTES", 20))
     SEED_DEMO_DATA = _bool("HMS_SEED_DEMO_DATA", True)
+    # Public demo: shows a "fictional data" banner and the demo logins, and blocks
+    # account changes and lockouts so visitors can't take over or lock demo users.
+    DEMO_MODE = _bool("HMS_DEMO_MODE", False)
     # With several server processes, run `flask --app run migrate` once per deploy and set this to 0
     AUTO_MIGRATE = _bool("HMS_AUTO_MIGRATE", True)
     TESTING = False

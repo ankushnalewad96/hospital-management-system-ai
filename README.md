@@ -47,6 +47,19 @@ fictional demo data. Demo logins (change these before any real use):
 Copy `.env.example` to `.env` to configure the facility, database, WhatsApp
 and security settings.
 
+## Put a public demo online (free)
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/ankushnalewad96/hospital-management-system-ai)
+
+Click the button, sign in to Render with GitHub, and press **Apply**. Render reads
+`render.yaml` and starts a free public demo in demo mode: fictional data, a warning
+banner, the demo logins shown on the sign-in page, and account changes blocked so
+visitors can't lock or take over the shared demo users. The free service sleeps when
+nobody uses it (first visit then takes about a minute) and resets to fresh demo data
+on restart. Never put real patient data on it: Render has no UAE region.
+
+A `Dockerfile` is included for other hosts (Railway, Fly.io, or a UAE cloud region).
+
 ## Production
 
 ```bash

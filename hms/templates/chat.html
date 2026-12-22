@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
+{% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.</div>{% endif %}
 <header>
   <h1>{{ facility }} · <span data-i18n="assistant">Virtual Receptionist</span></h1>
   <button id="lang">العربية</button>

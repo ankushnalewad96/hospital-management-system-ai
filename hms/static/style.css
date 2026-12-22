@@ -54,3 +54,7 @@ label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 4px
 .quick button { background: #fff; color: var(--brand); border: 1px solid var(--line); border-radius: 99px; padding: 6px 10px; font-size: 13px; }
 .composer { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); }
 .disclaimer { font-size: 11px; color: var(--muted); text-align: center; padding: 0 12px 10px; }
+
+.demo-banner { background: #fefcbf; color: #744210; text-align: center; padding: 6px 12px; font-size: 13px; border-bottom: 1px solid #ecc94b; }
+.demo-logins { font-size: 13px; line-height: 1.7; border-top: 1px solid var(--line); padding-top: 10px; }
+.demo-logins code { background: #edf2f7; padding: 1px 5px; border-radius: 4px; }

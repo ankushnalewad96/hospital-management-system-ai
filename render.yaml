@@ -1,0 +1,32 @@
+# Render Blueprint: one-click public DEMO of the hospital system (fictional data).
+# Deploy: https://render.com/deploy?repo=https://github.com/ankushnalewad96/hospital-management-system-ai
+#
+# Free plan notes: the service sleeps after ~15 minutes without visitors and takes
+# about a minute to wake; the disk is temporary, so the demo database is rebuilt
+# with fresh demo data whenever the service restarts or redeploys.
+# NOT for real patient data: Render has no UAE region (UAE law requires health data
+# to stay in the UAE). For real clinics, follow docs/SECURITY_AND_OPERATIONS.md.
+services:
+  - type: web
+    name: hms-ai-demo
+    runtime: python
+    plan: free
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # One worker keeps the in-memory rate limiter and SQLite demo database consistent
+    startCommand: gunicorn --workers 1 --threads 8 --timeout 60 --bind 0.0.0.0:$PORT run:app
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: HMS_SECRET_KEY
+        generateValue: true
+      - key: HMS_DEMO_MODE
+        value: "1"
+      - key: HMS_SEED_DEMO_DATA
+        value: "1"
+      - key: HMS_ENV
+        value: development
+      - key: HMS_TOKEN_IDLE_MINUTES
+        value: "120"
+      - key: HMS_WHATSAPP_ENABLED
+        value: "0"
