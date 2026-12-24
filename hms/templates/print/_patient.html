@@ -1,0 +1,8 @@
+<table class="meta">
+  <tr><td class="k">Patient</td><td><b>{{ p.first_name }} {{ p.last_name }}</b>{% if p.age is not none %} · {{ p.age }} y{% endif %}{% if p.gender %} / {{ p.gender }}{% endif %}</td>
+      <td class="k">MRN / UHID</td><td>{{ p.mrn }}</td></tr>
+  <tr><td class="k">Phone</td><td>{{ p.phone or "" }}</td>
+      <td class="k">{% if h.market == "IN" %}ABHA{% else %}Emirates ID{% endif %}</td>
+      <td>{% if h.market == "IN" %}{{ p.abha_number or "—" }}{% else %}{{ p.emirates_id or "—" }}{% endif %}</td></tr>
+  {% if p.address %}<tr><td class="k">Address</td><td colspan="3">{{ p.address }}</td></tr>{% endif %}
+</table>

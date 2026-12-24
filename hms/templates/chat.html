@@ -37,8 +37,11 @@ const I18N = {
   hi: {assistant: "वर्चुअल रिसेप्शनिस्ट", send: "भेजें", placeholder: "अपना संदेश लिखें…",
        disclaimer: "आपात स्थिति में " + (MARKET.emergency.hi || MARKET.emergency.en) + "। यह सहायक निदान नहीं करता।",
        quick: ["अपॉइंटमेंट बुक करना है", "मेरी अपॉइंटमेंट", "ओपीडी का समय", "आयुष्मान कार्ड चलता है?", "मुलाकात का समय", "फीस कितनी है?"]},
+  mr: {assistant: "व्हर्च्युअल रिसेप्शनिस्ट", send: "पाठवा", placeholder: "तुमचा संदेश लिहा…",
+       disclaimer: "आपत्कालीन परिस्थितीत " + (MARKET.emergency.mr || MARKET.emergency.en) + ". हा सहाय्यक निदान करत नाही.",
+       quick: ["अपॉइंटमेंट बुक करायची आहे", "माझी अपॉइंटमेंट", "ओपीडीची वेळ काय आहे?", "आयुष्मान कार्ड चालते का?", "भेटण्याची वेळ", "फी किती आहे?"]},
 };
-const NAMES = {en: "English", ar: "العربية", hi: "हिन्दी"};
+const NAMES = {en: "English", ar: "العربية", hi: "हिन्दी", mr: "मराठी"};
 let lang = MARKET.languages[0];
 let sessionId = sessionStorage.getItem("hms_chat") || null;
 const msgs = document.getElementById("msgs");
@@ -72,7 +75,7 @@ async function send(text) {
   if (!text.trim()) return;
   add(text, "user");
   const res = await fetch("/api/ai/receptionist", {method: "POST", headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({message: text, session_id: sessionId})});
+    body: JSON.stringify({message: text, session_id: sessionId, language: lang})});
   const data = await res.json();
   sessionId = data.session_id; sessionStorage.setItem("hms_chat", sessionId);
   if (data.language && data.language !== lang) { lang = data.language; applyLang(); }
@@ -82,7 +85,7 @@ async function send(text) {
 document.getElementById("form").onsubmit = e => { e.preventDefault(); const i = document.getElementById("input"); send(i.value); i.value = ""; };
 document.getElementById("lang").onclick = () => { lang = MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length]; applyLang(); };
 applyLang();
-send({ar: "مرحبا", hi: "नमस्ते"}[lang] || "Hello");
+send({ar: "مرحبا", hi: "नमस्ते", mr: "नमस्कार"}[lang] || "Hello");
 </script>
 </body>
 </html>

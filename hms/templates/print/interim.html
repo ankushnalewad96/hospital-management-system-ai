@@ -1,0 +1,26 @@
+{% extends "print/base.html" %}
+{% block title %}Interim bill ADM-{{ adm.id }}{% endblock %}
+{% block body %}
+<div class="doc-title">Interim Bill (provisional, not a tax invoice)</div>
+<table class="meta">
+  <tr><td class="k">IP No.</td><td><b>ADM-{{ adm.id }}</b></td><td class="k">As of</td><td>{{ ib.as_of|dt }}</td></tr>
+  <tr><td class="k">Admitted</td><td>{{ adm.admitted_at|dt }}</td><td class="k">Ward</td><td>{{ ward.name }} · {{ ib.bed_days }} day(s)</td></tr>
+  <tr><td class="k">Payer</td><td>{{ (ib.payer or "self")|upper }}{% if ib.insurer %} · {{ ib.insurer.name }}{% endif %}</td>
+      <td class="k">Package</td><td>{{ ib.package.name if ib.package else "—" }}</td></tr>
+</table>
+{% include "print/_patient.html" %}
+{% set lines = ib.lines %}
+{% include "print/_lines.html" %}
+{% for n in ib.notes %}<div class="note">{{ n }}</div>{% endfor %}
+<table class="totals">
+  <tr class="grand"><td>Running total ({{ ib.currency }})</td><td class="num">{{ ib.total|money2 }}</td></tr>
+  {% if ib.approved_amount is not none %}<tr><td>Approved by insurer (pre-auth)</td><td class="num">{{ ib.approved_amount|money2 }}</td></tr>{% endif %}
+  {% if ib.insurer_estimate %}<tr><td>Estimated insurer share</td><td class="num">{{ ib.insurer_estimate|money2 }}</td></tr>{% endif %}
+  <tr><td>Estimated patient share</td><td class="num">{{ ib.patient_estimate|money2 }}</td></tr>
+  <tr><td>Advance deposits available</td><td class="num">{{ ib.deposits.available|money2 }}</td></tr>
+  <tr class="grand"><td>{% if ib.balance >= 0 %}Balance to pay{% else %}Refundable{% endif %}</td><td class="num">{{ (ib.balance if ib.balance >= 0 else -ib.balance)|money2 }}</td></tr>
+</table>
+<div class="words"><b>Running total in words:</b> {{ words }}</div>
+{% for a in ib.alerts %}<div class="note">⚠ {{ a.message }}</div>{% endfor %}
+<div class="note">This is an interim statement; charges continue until discharge. The final bill is issued at discharge.</div>
+{% endblock %}

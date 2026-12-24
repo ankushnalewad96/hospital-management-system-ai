@@ -1,0 +1,25 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Token {{ t.label }}</title>
+<style>
+  @page { size: 80mm auto; margin: 3mm; }
+  body { width: 74mm; margin: 0 auto; font-family: "Segoe UI", "Noto Sans Devanagari", Arial, sans-serif; text-align: center; }
+  .f { font-weight: 700; font-size: 12pt; } .s { font-size: 9pt; }
+  .tok { font-size: 34pt; font-weight: 900; margin: 4px 0; letter-spacing: 1px; }
+  hr { border: 0; border-top: 1px dashed #000; }
+  @media print { button { display: none; } }
+</style></head>
+<body onload="setTimeout(() => window.print(), 200)">
+  <div class="f">{{ h.facility }}</div>
+  <div class="s">OPD Token · ओपीडी टोकन · {{ today }}</div>
+  <hr>
+  <div class="tok">{{ t.label }}</div>
+  <div>{{ t.department_name }}{% if t.department_name_hi %}<br>{{ t.department_name_hi }}{% endif %}</div>
+  {% if t.doctor_name %}<div class="s">{{ t.doctor_name }}</div>{% endif %}
+  <div class="s">{{ t.room or "" }}</div>
+  {% if t.priority != "normal" %}<div><b>{{ t.priority|upper }}</b></div>{% endif %}
+  <hr>
+  <div class="s">Ahead of you: {{ t.ahead }} · Approx. wait {{ t.wait_minutes }} min<br>आपसे पहले: {{ t.ahead }} · लगभग {{ t.wait_minutes }} मिनट</div>
+  <div class="s">Watch the screen for your number · स्क्रीन पर अपना नंबर देखें</div>
+  <div class="s">{{ t.created_at|dt }}</div>
+  <button onclick="window.print()">Print</button>
+</body></html>

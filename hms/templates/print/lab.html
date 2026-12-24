@@ -1,0 +1,25 @@
+{% extends "print/base.html" %}
+{% block title %}Report {{ o.order_no }}{% endblock %}
+{% block style %} .flag-H, .flag-L { font-weight: 700; } .flag-HH, .flag-LL { font-weight: 800; color: #b00; } {% endblock %}
+{% block body %}
+<div class="doc-title">{% if o["items"] and o["items"][0].category == "radiology" %}Radiology Report{% else %}Laboratory Report{% endif %}</div>
+{% include "print/_patient.html" %}
+<table class="meta">
+  <tr><td class="k">Report No.</td><td>{{ o.order_no }}</td><td class="k">Sample ID</td><td>{{ o.sample_id or "—" }}</td></tr>
+  <tr><td class="k">Referred by</td><td>{{ o.doctor_name or "—" }}</td><td class="k">Priority</td><td>{{ o.priority|upper }}</td></tr>
+  <tr><td class="k">Collected</td><td>{{ o.collected_at|dt }}</td><td class="k">Reported</td><td>{{ o.verified_at|dt }}</td></tr>
+</table>
+<table class="lines">
+  <thead><tr><th>Test</th><th class="num">Result</th><th>Unit</th><th>Flag</th><th>Reference range</th></tr></thead>
+  <tbody>{% for i in o["items"] %}
+  <tr><td>{{ i.name }}<div class="small">{{ i.sample_type or "" }}</div></td>
+      <td class="num flag-{{ i.flag }}">{% if i.result_value is not none %}{{ "%g"|format(i.result_value) }}{% endif %}</td>
+      <td>{{ i.unit or "" }}</td><td class="flag-{{ i.flag }}">{{ {"H": "High", "L": "Low", "HH": "CRITICAL HIGH", "LL": "CRITICAL LOW"}.get(i.flag, "") }}</td>
+      <td>{{ i.ref_text or "" }}</td></tr>
+  {% if i.result_text %}<tr><td colspan="5" style="white-space:pre-wrap">{{ i.result_text }}</td></tr>{% endif %}
+  {% endfor %}</tbody>
+</table>
+{% if o.clinical_notes %}<div class="note"><b>Clinical notes:</b> {{ o.clinical_notes }}</div>{% endif %}
+<div class="note" style="text-align:center">— End of report —</div>
+<div class="sign"><div>Technician</div><div>{{ o.verified_by }}<br><span class="small">Verified by (Pathologist / Radiologist)</span></div></div>
+{% endblock %}

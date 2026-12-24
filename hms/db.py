@@ -216,7 +216,12 @@ def migrate():
         if version <= current:
             continue
         try:
-            _run_script(script)
+            if isinstance(script, dict):
+                # Database-specific part first (e.g. SQLite table rebuilds), then the shared part
+                _run_script(script.get(dialect().name, ""))
+                _run_script(script.get("common", ""))
+            else:
+                _run_script(script)
             execute("INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, datetime('now'))",
                     (version, name), commit=False)
             get_db().commit()
@@ -224,11 +229,14 @@ def migrate():
         except Exception:
             get_db().rollback()
             raise
+        finally:
+            if dialect().name == "sqlite":
+                get_db().execute("PRAGMA foreign_keys = ON")  # a table rebuild may have switched it off
     return applied
 
 
 def latest_version():
-    return max([1] + [v for v, _, _ in MIGRATIONS])
+    return max([1] + [m[0] for m in MIGRATIONS])
 
 
 def init_db():

@@ -8,9 +8,9 @@ from . import db
 from .auth import ApiError
 from .config import Config
 
-__version__ = "1.2.0"
-DEMO_USERS = {"AE": ["dr.ahmed", "nurse.fatima", "reception", "pharmacy", "billing"],
-              "IN": ["dr.sharma", "nurse.anjali", "reception", "pharmacy", "billing"]}
+__version__ = "1.3.0"
+DEMO_USERS = {"AE": ["dr.ahmed", "nurse.fatima", "reception", "pharmacy", "billing", "lab"],
+              "IN": ["dr.sharma", "nurse.anjali", "reception", "pharmacy", "billing", "lab"]}
 log = logging.getLogger(__name__)
 
 
@@ -22,6 +22,7 @@ def create_app(config_object=None, **overrides):
     app.json.sort_keys = False
     from . import market
     mkt = market.apply_defaults(app.config)
+    market.use_local_time(app.config)
 
     from .cli import production_problems, register as register_cli
     if app.config["ENV"] == "production":
@@ -33,10 +34,10 @@ def create_app(config_object=None, **overrides):
 
     db.configure(app)
 
-    from .api import ai, appointments, beds, billing, patients, pharmacy, staff
+    from .api import ai, appointments, beds, billing, ipd, lab, patients, pharmacy, printing, queue, staff
     from .auth import bp as auth_bp
     from .integrations import whatsapp
-    for bp in (auth_bp, patients.bp, staff.bp, appointments.bp, billing.bp, pharmacy.bp, beds.bp, ai.bp,
+    for bp in (auth_bp, patients.bp, staff.bp, appointments.bp, billing.bp, pharmacy.bp, beds.bp, ipd.bp, queue.bp, lab.bp, printing.bp, ai.bp,
                whatsapp.webhook_bp, whatsapp.api_bp):
         app.register_blueprint(bp)
     register_cli(app)

@@ -23,7 +23,7 @@ from .security import (RateLimiter, decrypt_field, encrypt_field, hash_token, ne
 bp = Blueprint("auth", __name__, url_prefix="/api/auth")
 limiter = RateLimiter()
 
-ALL_ROLES = ("admin", "doctor", "nurse", "receptionist", "pharmacist", "billing")
+ALL_ROLES = ("admin", "doctor", "nurse", "receptionist", "pharmacist", "billing", "lab")
 CLINICAL = ("admin", "doctor", "nurse")
 FRONT_DESK = ("admin", "doctor", "nurse", "receptionist")
 RESTRICTED_ALLOWED = {"auth.me", "auth.logout", "auth.change_password", "auth.mfa_setup", "auth.mfa_enable"}

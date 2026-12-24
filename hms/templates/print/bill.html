@@ -1,0 +1,27 @@
+{% extends "print/base.html" %}
+{% block title %}{{ inv.invoice_no }} · {{ h.facility }}{% endblock %}
+{% block body %}
+<div class="doc-title">{{ title }}</div>
+<table class="meta">
+  <tr><td class="k">Bill No.</td><td><b>{{ inv.invoice_no }}</b></td><td class="k">Date</td><td>{{ inv.created_at|utc_dt }}</td></tr>
+  {% if inv.admission_id %}<tr><td class="k">IP No.</td><td>ADM-{{ inv.admission_id }}</td><td class="k">Type</td><td>In-patient (final bill)</td></tr>{% endif %}
+  {% if inv.icd10_codes %}<tr><td class="k">Diagnosis</td><td colspan="3">{{ inv.icd10_codes }}</td></tr>{% endif %}
+</table>
+{% include "print/_patient.html" %}
+{% set lines = inv["items"] %}
+{% include "print/_lines.html" %}
+<table class="totals">
+  <tr><td>Taxable value</td><td class="num">{{ inv.subtotal|money2 }}</td></tr>
+  {% for k, v in inv.tax_breakdown.items() %}<tr><td>{{ k }}</td><td class="num">{{ v|money2 }}</td></tr>{% endfor %}
+  <tr class="grand"><td>Total ({{ inv.currency }})</td><td class="num">{{ inv.total|money2 }}</td></tr>
+  {% if inv.insurer_share %}<tr><td>Payable by insurer / TPA</td><td class="num">{{ inv.insurer_share|money2 }}</td></tr>
+  <tr><td>Payable by patient</td><td class="num">{{ inv.patient_share|money2 }}</td></tr>{% endif %}
+  {% for pay in inv.payments %}<tr><td>Paid · {{ pay.method|replace("_", " ")|upper }}{% if pay.reference %} ({{ pay.reference }}){% endif %}</td><td class="num">{{ pay.amount|money2 }}</td></tr>{% endfor %}
+  <tr class="grand"><td>Balance due from patient</td><td class="num">{{ inv.patient_due|money2 }}</td></tr>
+</table>
+<div class="words"><b>Amount in words:</b> {{ words }}</div>
+{% if due_words %}<div class="words"><b>Balance due:</b> {{ due_words }}</div>{% endif %}
+{% if inv.patient_due and upi_vpa and h.market == "IN" %}<div class="note"><b>Pay by UPI:</b> {{ upi_vpa }} — quote bill no. {{ inv.invoice_no }}</div>{% endif %}
+{% if h.market == "IN" %}<div class="note">Healthcare services by a clinical establishment are exempt from GST (SAC 9993). Medicines are billed at MRP, inclusive of GST. Room rent above ₹5,000/day (non-ICU) attracts 5% GST.</div>{% endif %}
+<div class="sign"><div>Patient / attendant</div><div>Authorised signatory</div></div>
+{% endblock %}

@@ -82,8 +82,10 @@ def get_invoice(iid):
 def pay(iid):
     d = body()
     require(d, "amount", "method")
-    if d["method"] not in ("cash", "card", "bank_transfer", "insurance", "apple_pay"):
-        raise ApiError("Invalid payment method", 422)
+    if d["method"] not in services.PAYMENT_METHODS:
+        raise ApiError("Invalid payment method", 422, {"allowed": services.PAYMENT_METHODS})
+    if d["method"] in ("upi", "net_banking", "cheque", "bank_transfer") and not d.get("reference"):
+        raise ApiError("A reference is required (UPI UTR / transaction / cheque number)", 422)
     inv = services.record_payment(iid, d["amount"], d["method"], d.get("reference"))
     audit("payment", "invoice", iid, detail=f"{d['method']} {d['amount']}")
     return jsonify(inv)

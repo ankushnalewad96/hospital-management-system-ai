@@ -46,6 +46,11 @@ SERVICES = [
     ("RAD-CXR", "Chest X-ray PA view", 600, "exempt"),
     ("CARD-ECG", "ECG", 300, "exempt"),
     ("VAC-ADMIN", "Vaccine administration", 100, "exempt"),
+    ("IP-VISIT", "Consultant visit (in-patient)", 800, "exempt"),
+    ("NURSING", "Nursing charges per day", 600, "exempt"),
+    ("OT-MINOR", "Operation theatre - minor procedure", 5000, "exempt"),
+    ("OXYGEN", "Oxygen per hour", 150, "exempt"),
+    ("RMO", "RMO / duty doctor charges per day", 500, "exempt"),
     ("COS-LASER", "Laser hair removal session (cosmetic)", 3000, "standard"),
     ("COS-DERMA", "Dermabrasion (cosmetic)", 8000, "standard"),
 ]
@@ -88,6 +93,13 @@ PATIENTS = [
     ("Aarav", "Kulkarni", "M", "2019-05-10", "9765097650", "en", None, "asthma", 2, "91123456780005", "Maharashtra",
      None),
 ]
+
+
+ADDRESSES = {  # fictional
+    "Ramesh": "Flat 12, Shanti Niwas, Kothrud, Pune 411038", "Sunita": "House 7, Gokhale Nagar, Pune 411016",
+    "Arjun": "B-504, Lake View Towers, Baner, Pune 411045", "Fatima": "22 Camp Road, Pune 411001",
+    "Aarav": "C-9, Sahakar Colony, Aundh, Pune 411007",
+}
 
 
 def seed_india():
@@ -138,6 +150,7 @@ def seed_india():
                "preferred_language": lang, "allergies": allergy, "chronic_conditions": chronic,
                "abha_number": f"{abha[:2]}-{abha[2:6]}-{abha[6:10]}-{abha[10:]}" if abha else None,
                "abha_address": f"{fn.lower()}.{ln.lower()}@abdm" if abha else None,
+               "address": ADDRESSES.get(fn),
                "aadhaar_last4": make_aadhaar(aadhaar)[-4:] if aadhaar else None,
                "hie_consent": 1}
         if ins is not None:
@@ -165,4 +178,6 @@ def seed_india():
     create_user("reception", "Demo@12345", "Pooja Jadhav", "receptionist", recep, **demo)
     create_user("pharmacy", "Demo@12345", "Imran Sayyed", "pharmacist", pharm, **demo)
     create_user("billing", "Demo@12345", "Nikhil Shah", "billing", bill, **demo)
+    from .seed_workflow import seed_workflow
+    seed_workflow("IN", "Sneha Kulkarni")
     return True

@@ -1,9 +1,9 @@
-# AI Hospital Management System — UAE Edition
+# AI Hospital Management System — UAE & India
 
 An AI-powered hospital management system for clinics and hospitals in the
 **UAE and India** (switch with `HMS_MARKET=AE` or `HMS_MARKET=IN`). It runs on **Flask** with **PostgreSQL** (production) or
 **SQLite** (development), needs **no external AI API keys**, works in
-**English and Arabic**, and lets patients book on **WhatsApp**.
+**English, Arabic, Hindi and Marathi**, and lets patients book on **WhatsApp**.
 
 ## Features
 
@@ -18,7 +18,12 @@ An AI-powered hospital management system for clinics and hospitals in the
 | **WhatsApp** | Patients book, check and cancel on WhatsApp with tap-to-pick lists; recognised by their number; emergencies screened; staff inbox with human handoff; template reminders with STOP/START opt-out. See [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md) |
 | **AI Receptionist** | Bilingual chat that detects emergencies (directs to 998), triages symptoms, identifies patients by Emirates ID, mobile or MRN, registers new patients, books, lists and cancels appointments, and answers FAQs |
 | **RAG knowledge base** | BM25 search over `knowledge/*.md` plus documents added through the API. Answers are taken word-for-word from your documents and cite the source, so the bot cannot make up policies |
-| **Security** | 6 roles, two-step login (authenticator app), password policy and expiry, account lockout, idle sign-out, hashed session tokens, rate limiting, audit log of every patient-record access, production safety checks. See [docs/SECURITY_AND_OPERATIONS.md](docs/SECURITY_AND_OPERATIONS.md) |
+| **Security** | 7 roles (incl. lab), two-step login (authenticator app), password policy and expiry, account lockout, idle sign-out, hashed session tokens, rate limiting, audit log of every patient-record access, production safety checks. See [docs/SECURITY_AND_OPERATIONS.md](docs/SECURITY_AND_OPERATIONS.md) |
+| **OPD token queue** | Tokens per department per day with priority (senior, pregnant, disabled, emergency), call-next, wait estimates, check-in from appointments, public "now serving" TV display with voice call-out (`/queue`) |
+| **IPD billing** | Advance deposits and refunds, running charges from wards, pharmacy and lab, interim bill at any time, cashless pre-authorisation stages with the insurer share capped at approval, PM-JAY / hospital packages |
+| **Lab & radiology** | Test master, orders, sample IDs, results with high/low/critical flags, verification, report printing, SMS when ready |
+| **Printing** | Tax invoice (GST/VAT, HSN/SAC, amount in words), interim bill, prescription (1-0-1 dosing in Hindi/Marathi/Arabic), discharge summary, lab report, 80 mm token slip |
+| **India extras** | UPI with UTR, MRP batches with FEFO and expiry report, Schedule H1/X register, drug licence on bills, medico-legal case (MLC) flag and register, SMS with TRAI DLT templates. See [docs/INDIA_MARKET_READINESS.md](docs/INDIA_MARKET_READINESS.md) |
 | **Operations** | PostgreSQL or SQLite with versioned migrations, encrypted and verifiable backups, restore, `check-config` |
 
 ## Quick start
@@ -43,6 +48,7 @@ fictional demo data. Demo logins (change these before any real use):
 | reception | Demo@12345 | receptionist |
 | pharmacy | Demo@12345 | pharmacist |
 | billing | Demo@12345 | billing |
+| lab | Demo@12345 | lab |
 
 Copy `.env.example` to `.env` to configure the facility, database, WhatsApp
 and security settings.
@@ -53,7 +59,7 @@ and security settings.
 |---|---|---|
 | Money & tax | AED, VAT | ₹ INR, GST (CGST/SGST, ₹5,000 room-rent rule, 5%/0% medicines) |
 | Patient ID | Emirates ID | ABHA number/address; Aadhaar checked but only last 4 digits stored |
-| Languages | English, Arabic | English, Hindi (+ Hinglish), Arabic for Gulf patients |
+| Languages | English, Arabic | English, Hindi (+ Hinglish), Marathi, Arabic for Gulf patients |
 | Emergency | 998 | 108 / 112 |
 | Insurance | eClaimLink-style checks | PM-JAY, CGHS, TPA cashless pre-authorisation |
 
@@ -118,8 +124,13 @@ from `POST /api/auth/login`.
 | Staff | `GET/POST /departments`, `GET/POST /staff`, `GET/PATCH /staff/<id>`, `GET /staff/<id>/schedule`, `GET /staff/license-alerts` |
 | Appointments | `GET/POST /appointments`, `GET /appointments/slots`, `GET /appointments/<id>`, `POST /appointments/<id>/status`, `POST /appointments/<id>/reschedule` |
 | Billing | `GET/POST /billing/services`, `GET/POST /billing/insurers`, `GET/POST /billing/invoices`, `GET /billing/invoices/<id>`, `POST .../payments`, `POST .../void`, `GET .../claim-check`, `POST .../claim`, `POST .../claim-result` |
-| Pharmacy | `GET/POST /pharmacy/medicines`, `POST /pharmacy/medicines/<id>/stock`, `GET /pharmacy/forecast`, `POST /pharmacy/check`, `GET/POST /pharmacy/prescriptions`, `POST /pharmacy/prescriptions/<id>/dispense` |
+| Pharmacy | `GET/POST /pharmacy/medicines`, `POST /pharmacy/medicines/<id>/stock`, `GET/POST /pharmacy/medicines/<id>/batches`, `GET /pharmacy/expiry`, `GET /pharmacy/schedule-register`, `GET /pharmacy/forecast`, `POST /pharmacy/check`, `GET/POST /pharmacy/prescriptions`, `POST /pharmacy/prescriptions/<id>/dispense` |
 | Beds | `GET/POST /wards`, `GET /beds`, `GET /beds/suggest`, `POST /beds/<id>/status`, `GET /beds/occupancy`, `GET/POST /admissions`, `POST /admissions/<id>/transfer`, `POST /admissions/<id>/discharge` |
+| IPD billing | `GET/POST /admissions/<id>/charges`, `GET/POST /admissions/<id>/deposits`, `GET /admissions/<id>/interim-bill`, `POST /admissions/<id>/payer`, `POST /admissions/<id>/package`, `GET/POST /admissions/<id>/preauths`, `POST /preauths/<id>/decision`, `GET /preauths`, `GET/POST /packages` |
+| OPD queue | `POST /opd/tokens`, `GET /opd/queue`, `POST /opd/call-next`, `POST /opd/tokens/<id>/status`, `POST /appointments/<id>/check-in`, `GET /public/queue` (public), page `/queue` |
+| Lab | `GET/POST /lab/tests`, `GET/POST /lab/orders`, `GET /lab/orders/<id>`, `POST .../collect`, `POST .../results`, `POST .../verify`, `POST .../cancel` |
+| MLC | `POST /admissions/<id>/mlc`, `POST /encounters/<id>/mlc`, `GET /mlc-register` |
+| Printing | `POST /print-ticket` → page `/print/<kind>/<id>?t=...` (bill, interim, prescription, discharge, lab, token) |
 | AI | `POST /ai/receptionist` (public), `POST /ai/triage` (public), `POST /ai/ask` (public), `GET /ai/kb/search`, `GET/POST/DELETE /ai/kb/documents`, `POST /ai/icd10`, `POST /ai/drug-check`, `GET /ai/no-show/<id>`, `GET /dashboard` |
 
 ### Example: chat with the receptionist
@@ -143,14 +154,17 @@ hms/
   auth.py            login, two-step login, roles, audit log
   security.py        TOTP, password policy, rate limiting, encryption
   backup.py cli.py   encrypted backups and admin commands
-  integrations/      WhatsApp Cloud API channel
+  integrations/      WhatsApp Cloud API channel, SMS gateway (DLT)
+  ipd.py             deposits, running charges, interim bill, pre-auth, packages, MLC
+  market.py india.py market profiles (UAE / India), ABHA, Aadhaar, GST helpers
   services.py        shared business logic
   uae.py             Emirates ID, phone, VAT, AED helpers
-  seed.py            demo data
-  api/               REST blueprints (patients, staff, appointments, billing, pharmacy, beds, ai)
+  seed.py seed_in.py seed_workflow.py   demo data (UAE, India, workflow modules)
+  api/               REST blueprints (patients, staff, appointments, billing, pharmacy, beds, ipd, queue, lab, printing, ai)
   ai/                triage, scheduler, noshow, rag, receptionist, clinical
-  templates/ static/ staff console and chat UI
+  templates/ static/ staff console, chat UI, waiting-room display, print templates
 knowledge/           Markdown knowledge base for RAG (edit to match your hospital)
+knowledge_in/        India knowledge base (English, Hindi, Marathi, Arabic)
 docs/               UAE readiness, WhatsApp setup, security & operations
 tests/
 ```

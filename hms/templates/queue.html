@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Now serving · {{ facility }}</title>
+<style>
+  :root { --bg:#0b1d2a; --panel:#11293a; --ink:#f4f8fb; --muted:#8fb0c4; --accent:#ffd166; --go:#06d6a0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:system-ui,"Noto Sans Devanagari",sans-serif; }
+  header { display:flex; justify-content:space-between; align-items:center; padding:18px 28px; background:var(--panel); }
+  header h1 { margin:0; font-size:clamp(20px,2.6vw,34px); }
+  header .sub { color:var(--muted); font-size:clamp(14px,1.6vw,20px); }
+  #clock { font-size:clamp(22px,3vw,40px); font-variant-numeric:tabular-nums; }
+  main { display:grid; grid-template-columns:2fr 1fr; gap:22px; padding:22px 28px; }
+  h2 { margin:0 0 12px; font-size:clamp(18px,2vw,26px); color:var(--muted); font-weight:600; }
+  .serving { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; }
+  .card { background:var(--panel); border-radius:14px; padding:18px 20px; border-left:8px solid var(--go); }
+  .card.new { animation:flash 1s ease-in-out 4; border-left-color:var(--accent); }
+  @keyframes flash { 50% { background:#1d4b66; } }
+  .tok { font-size:clamp(40px,5.2vw,78px); font-weight:800; letter-spacing:1px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .room { font-size:clamp(18px,2.2vw,28px); color:var(--accent); }
+  .dept { color:var(--muted); font-size:clamp(14px,1.4vw,18px); }
+  .next { background:var(--panel); border-radius:14px; padding:14px 18px; }
+  .next ol { margin:0; padding-left:0; list-style:none; columns:2; }
+  .next li { white-space:nowrap; font-size:clamp(22px,2.6vw,36px); font-weight:700; padding:6px 0; font-variant-numeric:tabular-nums; }
+  .empty { color:var(--muted); font-size:22px; }
+  footer { display:flex; gap:12px; align-items:center; padding:0 28px 18px; color:var(--muted); }
+  select, button { font-size:16px; padding:8px 12px; border-radius:8px; border:0; }
+  button { background:var(--accent); color:#222; cursor:pointer; }
+  @media (max-width:800px) { main { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div><h1>{{ facility }}</h1><div class="sub">Now serving · अभी बुलाया जा रहा है</div></div>
+  <div id="clock"></div>
+</header>
+<main>
+  <section><h2>Now serving · कृपया जाएँ</h2><div id="serving" class="serving"></div></section>
+  <section class="next"><h2>Next · अगला</h2><ol id="next"></ol></section>
+</main>
+<footer>
+  <label>Department / विभाग
+    <select id="dept">
+      <option value="">All / सभी</option>
+      {% for d in departments %}<option value="{{ d.code }}" {% if d.code == department %}selected{% endif %}>{{ d.name_en }}{% if d.name_hi %} · {{ d.name_hi }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  <button id="sound">🔊 Turn on announcements</button>
+  <span>Token numbers only — no names are shown.</span>
+</footer>
+<script>
+  const seen = new Set(); let first = true, voice = false;
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  function tick() { $("clock").textContent = new Date().toLocaleTimeString("en-IN", {hour:"2-digit", minute:"2-digit"}); }
+  function spell(label) { return label.replace("-", " ").split("").join(" ").replace(/\s+/g, " "); }
+  function announce(t) {
+    if (!voice || !("speechSynthesis" in window)) return;
+    const room = t.room || "";
+    const en = new SpeechSynthesisUtterance(`Token ${spell(t.label)}, please go to ${room}`);
+    en.lang = "en-IN";
+    const hi = new SpeechSynthesisUtterance(`टोकन ${spell(t.label)}, कृपया ${room} में जाएँ`);
+    hi.lang = "hi-IN";
+    speechSynthesis.speak(en); speechSynthesis.speak(hi);
+  }
+  async function load() {
+    const dept = $("dept").value;
+    try {
+      const r = await fetch("/api/public/queue" + (dept ? "?department=" + encodeURIComponent(dept) : ""));
+      if (!r.ok) return;
+      const b = await r.json();
+      const fresh = [];
+      $("serving").innerHTML = b.serving.length ? b.serving.map((t) => {
+        const key = t.label + "|" + t.called_at; const isNew = !seen.has(key);
+        if (isNew) { seen.add(key); if (!first) fresh.push(t); }
+        return `<div class="card ${isNew && !first ? "new" : ""}"><div class="tok">${esc(t.label)}</div>
+          <div class="room">→ ${esc(t.room || "")}</div><div class="dept">${esc(t.name_en)}${t.name_hi ? " · " + esc(t.name_hi) : ""}</div></div>`;
+      }).join("") : `<div class="empty">Please wait for your token to be called · कृपया प्रतीक्षा करें</div>`;
+      $("next").innerHTML = b.next.map((t) => `<li>${esc(t.label)}</li>`).join("") || `<li class="empty">—</li>`;
+      fresh.reverse().forEach(announce);
+      first = false;
+    } catch (e) { /* network blip: keep the last board */ }
+  }
+  $("dept").addEventListener("change", () => { const u = new URL(location); u.searchParams.set("department", $("dept").value); history.replaceState(null, "", u); seen.clear(); first = true; load(); });
+  $("sound").addEventListener("click", () => { voice = !voice; $("sound").textContent = voice ? "🔇 Announcements on" : "🔊 Turn on announcements";
+    if (voice && "speechSynthesis" in window) speechSynthesis.speak(new SpeechSynthesisUtterance("")); });
+  tick(); load(); setInterval(tick, 10000); setInterval(load, 4000);
+</script>
+</body>
+</html>

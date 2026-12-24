@@ -1,0 +1,33 @@
+{% extends "print/base.html" %}
+{% block title %}Prescription #{{ rx.id }}{% endblock %}
+{% block style %}
+  .rx { font-size: 26pt; font-family: Georgia, serif; font-weight: 700; color: #064; }
+  .med td { border-bottom: 1px solid #ccc; padding: 6px 4px; vertical-align: top; }
+  .med .name { font-weight: 700; }
+  .med .l2 { font-size: 12pt; }
+  .pattern { font-size: 15pt; font-weight: 800; letter-spacing: 2px; white-space: nowrap; }
+{% endblock %}
+{% block body %}
+<table class="meta" style="margin-top:6px">
+  <tr><td><b>{{ doctor.full_name }}</b><br>{{ doctor.specialty or "" }}{% if doctor.department %} · {{ doctor.department }}{% endif %}<br>
+      Reg. No.: {{ doctor.license_no or "—" }}</td>
+      <td style="text-align:right">Rx No. {{ rx.id }}<br>Date: {{ rx.created_at|utc_dt }}{% if doctor.room %}<br>{{ doctor.room }}{% endif %}</td></tr>
+</table>
+{% include "print/_patient.html" %}
+{% if p.allergies %}<div class="note"><span class="badge">ALLERGY</span> {{ p.allergies }}</div>{% endif %}
+{% if enc %}<div class="note"><b>Complaint:</b> {{ enc.chief_complaint or "" }} {% if enc.diagnosis_text %}· <b>Diagnosis:</b> {{ enc.diagnosis_text }}{% endif %}{% if enc.icd10_codes %} ({{ enc.icd10_codes }}){% endif %}</div>{% endif %}
+<div class="rx">℞</div>
+<table class="med">
+  {% for it in rx["items"] %}
+  <tr><td style="width:4%">{{ loop.index }}.</td>
+      <td style="width:38%"><div class="name">{{ it.name }}</div><div class="small">{{ it.generic_name }}{% if it.schedule in ("H", "H1", "X") %} · Schedule {{ it.schedule }}{% endif %}</div></td>
+      <td style="width:14%" class="pattern">{{ it.dose_pattern or "" }}</td>
+      <td>{{ it.text_en }}<div class="l2" {% if lang2 == "ar" %}dir="rtl"{% endif %}>{{ it.text_2 }}</div>
+        {% if it.instructions %}<div class="small">{{ it.instructions }}</div>{% endif %}</td>
+      <td style="width:8%" class="num">Qty {{ it.quantity }}</td></tr>
+  {% endfor %}
+</table>
+<div class="note">Dose pattern = morning – afternoon – night (e.g. 1-0-1 = one in the morning and one at night).
+{% if lang2 == "hi" %} खुराक = सुबह – दोपहर – रात (जैसे 1-0-1 = सुबह एक और रात एक).{% elif lang2 == "mr" %} डोस = सकाळी – दुपारी – रात्री (उदा. 1-0-1 = सकाळी एक आणि रात्री एक).{% endif %}</div>
+<div class="sign"><div style="visibility:hidden">.</div><div>{{ doctor.full_name }}<br><span class="small">Signature &amp; stamp</span></div></div>
+{% endblock %}

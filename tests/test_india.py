@@ -81,16 +81,19 @@ def test_gst_invoice_rules(client):
     inv = client.post("/api/billing/invoices", headers=h, json={"patient_id": 4, "items": [  # Fatima: self-pay
         {"service_code": "OPD-NEW"}, {"service_code": "COS-LASER"},
         {"medicine_id": 1, "quantity": 10}, {"medicine_id": 12, "quantity": 1}]}).json
-    # OPD exempt; cosmetic 18% of 3000 = 540; paracetamol 5% of 20 = 1; life-saving drug 0%
+    # OPD exempt; cosmetic 18% of 3000 = 540; life-saving drug 0%;
+    # paracetamol sells at MRP Rs 2 incl. 5% GST: taxable 10 x 2/1.05 = 19.05, GST 0.95 (total still Rs 20 at MRP)
     assert inv["currency"] == "INR" and inv["tax_name"] == "GST"
-    assert inv["subtotal"] == 6220.0 and inv["vat_amount"] == 541.0 and inv["total"] == 6761.0
-    assert inv["tax_breakdown"] == {"CGST": 270.5, "SGST": 270.5}
-    assert "GSTIN" in inv["tax_registration"] and inv["patient_share"] == 6761.0
+    assert inv["subtotal"] == 6219.05 and inv["vat_amount"] == 540.95 and inv["total"] == 6760.0
+    assert inv["tax_breakdown"] == {"CGST": 270.48, "SGST": 270.47}
+    para = next(i for i in inv["items"] if i["code"] == "IN-0001")
+    assert para["hsn_sac"] == "3004" and para["mrp"] == 2.0 and para["batch_no"]  # FEFO batch printed on the bill
+    assert "GSTIN" in inv["tax_registration"] and inv["patient_share"] == 6760.0
 
 
 def test_room_gst_on_discharge(client):
     n = _h(client, "nurse.anjali")
-    priv = client.post("/api/admissions", headers=n, json={"patient_id": 2, "ward_type": "private", "reason": "observation"})
+    priv = client.post("/api/admissions", headers=n, json={"patient_id": 5, "ward_type": "private", "reason": "observation"})
     assert priv.status_code == 201, priv.json
     d = client.post(f"/api/admissions/{priv.json['id']}/discharge", headers=n, json={}).json
     assert d["invoice"]["subtotal"] == 6500.0 and d["invoice"]["vat_amount"] == 325.0  # 5%: above Rs 5,000/day

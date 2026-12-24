@@ -21,6 +21,8 @@ def receptionist():
     d = body()
     msg = str(d.get("message", ""))[:1000]
     bot = Receptionist(d.get("session_id"))
+    if d.get("language") in market.current().languages:
+        bot.lang = d["language"]  # the language the visitor picked on the page; the message can still switch it
     return jsonify(bot.handle(msg))
 
 

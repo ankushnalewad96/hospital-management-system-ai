@@ -1,0 +1,24 @@
+<table class="lines">
+  <thead><tr><th>#</th><th>Description</th>{% if h.market == "IN" %}<th>HSN/SAC</th><th>Batch</th>{% endif %}
+    <th class="num">Qty</th><th class="num">Rate</th><th class="num">Taxable</th><th class="num">{{ h.tax_name }} %</th>
+    <th class="num">{{ h.tax_name }}</th><th class="num">Amount</th></tr></thead>
+  <tbody>
+  {% for ln in lines %}
+    <tr><td>{{ loop.index }}</td><td>{{ ln.description }}{% if ln.mrp %} <span class="small">(MRP {{ ln.mrp|money2 }})</span>{% endif %}</td>
+      {% if h.market == "IN" %}<td>{{ ln.hsn_sac or "" }}</td><td>{{ ln.batch_no or "" }}</td>{% endif %}
+      <td class="num">{{ "%g"|format(ln.quantity) }}</td><td class="num">{{ ln.unit_price|money2 }}</td>
+      <td class="num">{{ ln.line_total|money2 }}</td><td class="num">{{ "%g"|format(ln.vat_rate * 100) }}</td>
+      <td class="num">{{ ln.tax|money2 }}</td><td class="num">{{ (ln.line_total + ln.tax)|money2 }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+<table class="lines" style="width:70%;margin-top:6px">
+  <thead><tr><th class="num">{{ h.tax_name }} rate</th><th class="num">Taxable value</th>
+    {% if h.market == "IN" %}<th class="num">CGST</th><th class="num">SGST</th>{% else %}<th class="num">VAT</th>{% endif %}
+    <th class="num">Total tax</th></tr></thead>
+  <tbody>{% for r in tax_rows %}
+    <tr><td class="num">{% if r.rate %}{{ "%g"|format(r.rate * 100) }}%{% else %}Exempt / Nil{% endif %}</td><td class="num">{{ r.taxable|money2 }}</td>
+      {% if h.market == "IN" %}<td class="num">{{ r.CGST|money2 }} ({{ "%g"|format(r.rate * 50) }}%)</td><td class="num">{{ r.SGST|money2 }} ({{ "%g"|format(r.rate * 50) }}%)</td>
+      {% else %}<td class="num">{{ r.VAT|money2 }}</td>{% endif %}<td class="num">{{ r.tax|money2 }}</td></tr>
+  {% endfor %}</tbody>
+</table>

@@ -110,22 +110,51 @@ T = {
         "reset": "कोई बात नहीं, फिर से शुरू करते हैं। मैं क्या मदद करूं?",
         "error": "माफ़ कीजिए, कुछ गड़बड़ हो गई: {msg}",
     },
+    "mr": {
+        "greet": "नमस्कार! मी {facility} ची व्हर्च्युअल रिसेप्शनिस्ट आहे. मी अपॉइंटमेंट बुक किंवा रद्द करू शकते, तुमची लक्षणे "
+                 "पाहू शकते, आणि वेळा, विमा व भेटीच्या प्रश्नांची उत्तरे देऊ शकते. मी तुम्हाला कशी मदत करू?",
+        "emergency": "⚠️ ही आपत्कालीन परिस्थिती वाटते ({flags}). कृपया ताबडतोब {emergency} किंवा जवळच्या इमर्जन्सी विभागात जा. "
+                     "आमची इमर्जन्सी 24 तास सुरू असते. अपॉइंटमेंटची वाट पाहू नका.",
+        "ask_id": "नक्की. तुमची फाइल शोधण्यासाठी कृपया {id_hint} पाठवा.",
+        "ask_id_wa": "या WhatsApp नंबरशी जोडलेली फाइल सापडली नाही. कृपया तुमचा {id_label} किंवा MRN पाठवा, "
+                     "किंवा नवीन रुग्ण म्हणून नोंदणीसाठी तुमचे पूर्ण नाव लिहा.",
+        "not_found": "या माहितीने कोणतीही फाइल सापडली नाही. झटपट नोंदणीसाठी कृपया तुमचे पूर्ण नाव (नाव आणि आडनाव) लिहा.",
+        "need_contact": "ओळखीसाठी कृपया तुमचा {id_label} किंवा मोबाइल नंबर पाठवा.",
+        "bad_name": "कृपया तुमचे नाव आणि आडनाव लिहा.",
+        "registered": "धन्यवाद {name}, तुमची नोंदणी झाली आहे (MRN {mrn}).",
+        "found": "पुन्हा स्वागत आहे, {name}.",
+        "ask_reason": "तुम्हाला कोणत्या कारणासाठी दाखवायचे आहे, किंवा काय त्रास होत आहे?",
+        "triage": "तुम्ही सांगितलेल्या माहितीनुसार माझी सूचना: {dept} (प्राधान्य: {label}). {advice}",
+        "slots": "या सर्वात चांगल्या उपलब्ध वेळा आहेत:\n{list}\nबुक करण्यासाठी क्रमांक पाठवा, किंवा इतर वेळांसाठी 'more' लिहा.",
+        "no_slots": "माफ करा, पुढील काही दिवसांत {dept} मध्ये वेळ उपलब्ध नाही. आमची टीम तुम्हाला कॉल करेल.",
+        "pick_number": "कृपया यादीतील एक क्रमांक पाठवा (उदा. 1).",
+        "booked": "✅ बुक झाले! {doctor} ({dept}), {when}. कृपया 15 मिनिटे आधी या आणि सोबत आणा: {bring}. संदर्भ: #{id}.",
+        "no_upcoming": "तुमची कोणतीही आगामी अपॉइंटमेंट नाही.",
+        "upcoming": "तुमच्या आगामी अपॉइंटमेंट:\n{list}",
+        "cancel_pick": "कोणती अपॉइंटमेंट रद्द करू?\n{list}\nक्रमांक पाठवा.",
+        "cancelled": "{when} ची तुमची अपॉइंटमेंट रद्द केली आहे. तुम्हाला दुसरी वेळ बुक करायची आहे का?",
+        "handoff": "मला याचे नक्की उत्तर माहीत नाही. मी तुमचा प्रश्न आमच्या रिसेप्शन टीमकडे पाठवला आहे, ते लवकरच उत्तर देतील. "
+                   "तुम्ही आम्हाला {contact} वर कॉलही करू शकता.",
+        "reset": "काही हरकत नाही, पुन्हा सुरुवात करूया. मी कशी मदत करू?",
+        "error": "माफ करा, काहीतरी चूक झाली: {msg}",
+    },
 }
 
 INTENTS = {
     "reset": ["start over", "restart", "reset", "cancel that", "never mind", "nevermind", "ابدأ من جديد", "إعادة",
-              "फिर से शुरू", "dobara shuru"],
+              "फिर से शुरू", "dobara shuru", "पुन्हा सुरू"],
     "greet": ["hello", "hi", "hey", "good morning", "good evening", "salam", "marhaba", "مرحبا", "السلام عليكم", "اهلا", "أهلا",
-              "namaste", "namaskar", "नमस्ते", "नमस्कार"],
+              "namaste", "namaskar", "नमस्ते", "नमस्कार", "राम राम"],
     "cancel": ["cancel my appointment", "cancel appointment", "cancel booking", "cancel", "الغاء", "إلغاء", "الغي", "ألغي",
-               "रद्द", "कैंसिल"],
+               "रद्द", "कैंसिल", "रद्द करा"],
     "my_appts": ["my appointment", "my appointments", "when is my", "upcoming appointment", "check my booking", "موعدي", "مواعيدي",
-                 "meri appointment", "मेरी अपॉइंटमेंट"],
+                 "meri appointment", "मेरी अपॉइंटमेंट", "माझी अपॉइंटमेंट", "mazi appointment"],
     "book": ["book", "appointment", "see a doctor", "see doctor", "schedule", "consultation", "reserve",
              "حجز", "احجز", "موعد", "أريد طبيب", "اريد طبيب",
-             "अपॉइंटमेंट", "डॉक्टर से मिलना", "दिखाना है", "बुक", "doctor ko dikhana", "dikhana hai"],
+             "अपॉइंटमेंट", "डॉक्टर से मिलना", "दिखाना है", "बुक", "doctor ko dikhana", "dikhana hai",
+             "दाखवायचे", "डॉक्टरांना भेटायचे", "dakhvayche", "appointment pahije"],
     "human": ["human", "agent", "real person", "talk to someone", "speak to someone", "operator", "موظف", "شخص حقيقي",
-              "इंसान से बात", "स्टाफ से बात", "kisi insaan se baat", "staff se baat"],
+              "इंसान से बात", "स्टाफ से बात", "kisi insaan se baat", "staff se baat", "माणसाशी बोलायचे"],
 }
 
 ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩०१२३४५६७८९", "01234567890123456789")  # Arabic + Devanagari digits
@@ -135,6 +164,22 @@ ABHA_RE = re.compile(r"(?<!\d)\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}(?!\d)")
 PHONE_IN_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
 ID_RES = {"AE": (EID_RE, PHONE_RE), "IN": (ABHA_RE, PHONE_IN_RE)}
 MRN_RE = re.compile(r"\bMRN\d{6,}\b", re.I)
+
+
+MARATHI_MARKERS = ("आहे", "आहेत", "मला", "माझा", "माझी", "माझे", "तुम्ही", "करायची", "करायचे", "पाहिजे", "हवी", "हवा",
+                   "झाला", "झाली", "नाही", "दुखत", "कधी", "किती", "कुठे", "आणि", "का?", "आम्ही")
+HINDI_MARKERS = ("है", "हैं", "मुझे", "मेरा", "मेरी", "मेरे", "नहीं", "आप", "करना", "चाहिए", "हूं", "हूँ", "कब", "कितना",
+                 "कहाँ", "कहां", "और", "क्या", "हम")
+
+
+def hindi_or_marathi(text):
+    """Both use Devanagari; tell them apart by common function words (नाही vs नहीं, आहे vs है, मला vs मुझे)."""
+    words = re.findall(r"[\u0900-\u097F]+\??", text)
+    mr = sum(1 for w in words if w in MARATHI_MARKERS or w.rstrip("?") in MARATHI_MARKERS)
+    hi = sum(1 for w in words if w in HINDI_MARKERS or w.rstrip("?") in HINDI_MARKERS)
+    if mr == hi:
+        return None  # can't tell (e.g. just "नमस्कार"); caller keeps the conversation's language
+    return "mr" if mr > hi else "hi"
 
 
 def _has(text, phrases):
@@ -169,7 +214,7 @@ def _dept_name(code, lang):
     row = db.query("SELECT name_en, name_ar, name_hi FROM departments WHERE code = ?", (code,), one=True)
     if not row:
         return code
-    return {"ar": row["name_ar"], "hi": row["name_hi"]}.get(lang) or row["name_en"]
+    return {"ar": row["name_ar"], "hi": row["name_hi"], "mr": row["name_hi"]}.get(lang) or row["name_en"]
 
 
 class Receptionist:
@@ -229,7 +274,8 @@ class Receptionist:
         if is_arabic(text):
             self.lang = "ar"
         elif is_devanagari(text):
-            self.lang = "hi"
+            guess = hindi_or_marathi(text) if "mr" in market.current().languages else "hi"
+            self.lang = guess or (self.lang if self.lang in ("hi", "mr") else "hi")
         elif re.search(r"[a-zA-Z]{3,}", text):
             self.lang = "en"
         self._log("user", text)

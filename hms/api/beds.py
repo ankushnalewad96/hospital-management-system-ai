@@ -1,9 +1,8 @@
-import math
 from datetime import datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
-from .. import db, market, services
+from .. import db, ipd, market, services
 from ..ai.clinical import suggest_ward_type
 from ..auth import CLINICAL, ApiError, audit, roles_required
 from ..utils import body, get_or_404, pick, require
@@ -114,9 +113,23 @@ def admit():
         bed = suggest_bed(patient, ward_type)
         if not bed:
             raise ApiError(f"No available bed for ward type '{ward_type}'", 409)
+    # Payer: explicit, or the patient's valid insurance (cashless), else self-pay
+    insurer_id, payer = d.get("insurer_id"), d.get("payer")
+    if not payer:
+        exp = patient.get("insurance_expiry")
+        valid = patient.get("insurer_id") and (not exp or exp >= datetime.now().date().isoformat())
+        payer, insurer_id = ("insurance", patient["insurer_id"]) if valid else ("self", None)
+    elif payer != "self" and not insurer_id:
+        insurer_id = patient.get("insurer_id")
+    if d.get("package_id"):
+        get_or_404("packages", d["package_id"], "Package")
+    mlc = bool(d.get("is_mlc"))
     aid = db.insert("admissions", {
         "patient_id": patient["id"], "bed_id": bed["id"], "attending_doctor_id": d.get("attending_doctor_id"),
         "reason": d.get("reason"), "expected_discharge": d.get("expected_discharge"),
+        "payer": payer, "insurer_id": insurer_id if payer != "self" else None, "package_id": d.get("package_id"),
+        "is_mlc": 1 if mlc else 0, "mlc_number": (d.get("mlc_number") or ipd.next_mlc_number()) if mlc else None,
+        "police_station": d.get("police_station"), "admitted_at": ipd.now_iso(),
     }, commit=False)
     db.update("beds", bed["id"], {"status": "occupied"})
     audit("admit", "admission", aid, detail=f"patient={patient['id']} bed={bed['id']}")
@@ -154,14 +167,7 @@ def discharge(aid):
     db.update("beds", adm["bed_id"], {"status": "cleaning"})
     invoice = None
     if d.get("create_invoice", True):
-        ward = db.query("SELECT w.* FROM wards w JOIN beds b ON b.ward_id = w.id WHERE b.id = ?", (adm["bed_id"],), one=True)
-        days = max(1, math.ceil((now - datetime.fromisoformat(adm["admitted_at"])).total_seconds() / 86400))
-        items = [{"item_type": "bed", "code": f"BED-{ward['ward_type'].upper()}", "description": f"{ward['name']} bed-day",
-                  "quantity": days, "unit_price": ward["daily_rate"],
-                  # India: 5% GST on non-ICU rooms above Rs 5,000/day; UAE: 0%
-                  "vat_rate": market.current().room_tax(ward["daily_rate"], ward["ward_type"])}]
-        items += d.get("extra_items", [])
-        invoice = services.create_invoice(adm["patient_id"], items, admission_id=aid, icd10_codes=d.get("icd10_codes"))
+        invoice = ipd.final_invoice(aid, icd10_codes=d.get("icd10_codes"), extra_items=d.get("extra_items"))
     audit("discharge", "admission", aid)
     return jsonify({"admission": get_or_404("admissions", aid), "invoice": invoice})
 

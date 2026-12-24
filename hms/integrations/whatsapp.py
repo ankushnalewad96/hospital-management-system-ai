@@ -21,7 +21,7 @@ from datetime import date, datetime, timedelta, timezone
 from flask import Blueprint, current_app, g, jsonify, request
 
 from .. import db
-from ..ai.receptionist import Receptionist, detect_intent
+from ..ai.receptionist import Receptionist, detect_intent, hindi_or_marathi
 from ..ai.triage import triage
 from ..auth import FRONT_DESK, ApiError, audit, roles_required
 from .. import market
@@ -54,10 +54,14 @@ MENU = {
     "hi": [("menu:book", "अपॉइंटमेंट बुक करें", "अपॉइंटमेंट बुक करना है"),
            ("menu:mine", "मेरी अपॉइंटमेंट", "मेरी अपॉइंटमेंट"),
            ("menu:human", "स्टाफ से बात करें", "स्टाफ से बात करनी है")],
+    "mr": [("menu:book", "अपॉइंटमेंट बुक करा", "अपॉइंटमेंट बुक करायची आहे"),
+           ("menu:mine", "माझी अपॉइंटमेंट", "माझी अपॉइंटमेंट"),
+           ("menu:human", "स्टाफशी बोला", "माणसाशी बोलायचे आहे")],
 }
 MENU_TEXT = {item[0]: item[2] for items in MENU.values() for item in items}
-CHOOSE = {"en": "Choose", "ar": "اختر", "hi": "चुनें"}
-MORE = {"en": ("More options", "Show other times"), "ar": ("المزيد", "مواعيد أخرى"), "hi": ("और विकल्प", "दूसरे समय देखें")}
+CHOOSE = {"en": "Choose", "ar": "اختر", "hi": "चुनें", "mr": "निवडा"}
+MORE = {"en": ("More options", "Show other times"), "ar": ("المزيد", "مواعيد أخرى"), "hi": ("और विकल्प", "दूसरे समय देखें"),
+        "mr": ("आणखी पर्याय", "इतर वेळा पहा")}
 
 
 # ------------------------------------------------------------------ helpers
@@ -236,7 +240,7 @@ def handle_message(msg):
             # A staff member owns this conversation; the bot stays quiet except for emergencies.
             db.insert("chat_messages", {"session_id": session_id, "sender": "user", "message": text})
             db.execute("UPDATE chat_sessions SET last_user_message_at = datetime('now') WHERE id = ?", (session_id,))
-            tri = triage(text, lang="ar" if is_arabic(text) else "hi" if is_devanagari(text) else "en")
+            tri = triage(text, lang="ar" if is_arabic(text) else (hindi_or_marathi(text) or "hi") if is_devanagari(text) else "en")
             if tri["emergency"]:
                 send_text(wa_id, Receptionist(session_id, "whatsapp", to_e164(wa_id)).t(
                     "emergency", flags=", ".join(tri["red_flags"]) or tri["label"]))
@@ -368,7 +372,8 @@ def send_reminders(for_date=None):
     sent = failed = 0
     for r in rows:
         when = datetime.fromisoformat(r["start_time"])
-        lang = r["preferred_language"] if r["preferred_language"] in ("ar", "hi") else "en"
+        lang = {"mr": "hi"}.get(r["preferred_language"], r["preferred_language"])  # Marathi: Hindi template
+        lang = lang if lang in ("ar", "hi") else "en"
         ok, _ = send_template(r["phone"], cfg("REMINDER_TEMPLATE"), cfg(f"REMINDER_TEMPLATE_LANG_{lang.upper()}"),
                               [r["first_name"], r["doctor_name"], when.strftime("%a %d %b, %H:%M")], appointment_id=r["id"])
         if ok:

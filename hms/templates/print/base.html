@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}{{ h.facility }}{% endblock %}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", "Noto Sans", "Noto Sans Devanagari", "Noto Naskh Arabic", Arial, sans-serif;
+         color: #111; font-size: 11.5pt; margin: 0; }
+  .sheet { max-width: 190mm; margin: 0 auto; padding: 6mm 0; }
+  .hdr { display: flex; justify-content: space-between; border-bottom: 2px solid #0b5; padding-bottom: 6px; gap: 12px; }
+  .hdr h1 { margin: 0; font-size: 18pt; color: #064; }
+  .hdr .small { font-size: 9.5pt; color: #333; }
+  .doc-title { text-align: center; font-size: 13pt; font-weight: 700; margin: 8px 0; letter-spacing: .5px; text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; }
+  .meta td { padding: 2px 4px; vertical-align: top; font-size: 10.5pt; }
+  .meta td.k { color: #555; width: 16%; white-space: nowrap; }
+  .lines { margin-top: 8px; }
+  .lines th, .lines td { border: 1px solid #999; padding: 4px 5px; font-size: 10pt; }
+  .lines th { background: #eef6f1; text-align: left; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .totals { margin-top: 6px; width: 55%; margin-left: auto; }
+  .totals td { padding: 3px 6px; font-size: 10.5pt; }
+  .totals tr.grand td { font-weight: 700; font-size: 12pt; border-top: 2px solid #111; }
+  .words { margin-top: 6px; font-style: italic; }
+  .note { font-size: 9.5pt; color: #333; margin-top: 8px; }
+  .sign { margin-top: 28px; display: flex; justify-content: space-between; font-size: 10pt; }
+  .sign div { min-width: 45mm; border-top: 1px solid #333; padding-top: 3px; text-align: center; }
+  .foot { margin-top: 14px; border-top: 1px dashed #999; padding-top: 4px; font-size: 8.5pt; color: #555; display: flex; justify-content: space-between; }
+  .badge { display: inline-block; border: 2px solid #b00; color: #b00; font-weight: 700; padding: 1px 6px; border-radius: 4px; }
+  .toolbar { position: fixed; top: 8px; right: 8px; }
+  .toolbar button { font-size: 12pt; padding: 6px 14px; cursor: pointer; }
+  @media print { .toolbar { display: none; } .sheet { padding: 0; } }
+  {% block style %}{% endblock %}
+</style>
+</head>
+<body>
+<div class="toolbar"><button onclick="window.print()">Print</button></div>
+<div class="sheet">
+  {% block header %}
+  <div class="hdr">
+    <div>
+      <h1>{{ h.facility }}</h1>
+      <div class="small">{{ h.address or "" }}{% if h.phone %} · Ph: {{ h.phone }}{% endif %}</div>
+    </div>
+    <div class="small" style="text-align:right">
+      {% for k, v in h.tax_registration.items() %}{% if v %}<div><b>{{ k }}:</b> {{ v }}</div>{% endif %}{% endfor %}
+      {% if h.drug_licence %}<div><b>Drug Lic. No.:</b> {{ h.drug_licence }}</div>{% endif %}
+      {% if h.regulator %}<div>{{ h.regulator }}</div>{% endif %}
+    </div>
+  </div>
+  {% endblock %}
+  {% block body %}{% endblock %}
+  <div class="foot"><span>Printed {{ h.printed_at }}{% if user %} by {{ user.full_name }}{% endif %}</span><span>{{ h.facility }}</span></div>
+</div>
+<script>if (new URLSearchParams(location.search).get("auto") !== "0") window.addEventListener("load", () => setTimeout(() => window.print(), 300));</script>
+</body>
+</html>

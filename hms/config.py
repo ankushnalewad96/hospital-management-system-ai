@@ -37,6 +37,21 @@ class Config:
     CURRENCY = None
     TRN = os.environ.get("HMS_TRN", "100000000000003")  # UAE VAT Tax Registration Number
     GSTIN = os.environ.get("HMS_GSTIN", "27AAAAA0000A1Z5")  # India GST registration (demo value)
+    FACILITY_ADDRESS = os.environ.get("HMS_FACILITY_ADDRESS")
+    FACILITY_PHONE = os.environ.get("HMS_FACILITY_PHONE")
+    PHARMACY_DRUG_LICENSE = os.environ.get("HMS_PHARMACY_DRUG_LICENSE")  # India: Form 20/21 numbers
+    UPI_VPA = os.environ.get("HMS_UPI_VPA", "")  # e.g. hospital@bank; shows a UPI pay link on bills
+    AVG_CONSULT_MINUTES = int(os.environ.get("HMS_AVG_CONSULT_MINUTES", 10))  # OPD wait estimate
+    BED_DAY_GRACE_HOURS = float(os.environ.get("HMS_BED_DAY_GRACE_HOURS", 2))  # bed charged per 24 h after this grace
+
+    # SMS (India: TRAI DLT registration needed; template text must match the registered template)
+    SMS_ENABLED = _bool("HMS_SMS_ENABLED", False)
+    SMS_PROVIDER = os.environ.get("HMS_SMS_PROVIDER", "log")  # log | http
+    SMS_HTTP_URL = os.environ.get("HMS_SMS_HTTP_URL", "")
+    SMS_API_KEY = os.environ.get("HMS_SMS_API_KEY", "")
+    SMS_SENDER_ID = os.environ.get("HMS_SMS_SENDER_ID", "HOSPTL")
+    SMS_DLT_ENTITY_ID = os.environ.get("HMS_SMS_DLT_ENTITY_ID", "")
+    SMS_DLT_TEMPLATES = os.environ.get("HMS_SMS_DLT_TEMPLATES", "{}")  # JSON: {"token": "1107...", ...}
     DEFAULT_LANGUAGE = os.environ.get("HMS_DEFAULT_LANGUAGE")
 
     CLINIC_DAYS = None
@@ -89,6 +104,7 @@ class TestConfig(Config):
     PASSWORD_MAX_AGE_DAYS = 0
     RATE_LIMIT_PUBLIC_PER_MIN = 10_000
     RATE_LIMIT_LOGIN_PER_MIN = 10_000
+    SMS_ENABLED = True
     WHATSAPP_ENABLED = True
     WHATSAPP_VERIFY_TOKEN = "test-verify-token"
     WHATSAPP_APP_SECRET = "test-app-secret"

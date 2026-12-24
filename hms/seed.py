@@ -185,4 +185,6 @@ def seed_if_empty():
     create_user("reception", "Demo@12345", "Grace Dela Cruz", "receptionist", recep, **demo)
     create_user("pharmacy", "Demo@12345", "Ravi Menon", "pharmacist", pharm, **demo)
     create_user("billing", "Demo@12345", "Hassan Qureshi", "billing", bill, **demo)
+    from .seed_workflow import seed_workflow
+    seed_workflow("AE", "Maria Santos")
     return True

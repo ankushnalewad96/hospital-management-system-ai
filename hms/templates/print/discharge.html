@@ -1,0 +1,27 @@
+{% extends "print/base.html" %}
+{% block title %}Discharge summary ADM-{{ adm.id }}{% endblock %}
+{% block style %} h3 { font-size: 11.5pt; margin: 12px 0 4px; border-bottom: 1px solid #ccc; color: #064; } .pre { white-space: pre-wrap; } {% endblock %}
+{% block body %}
+<div class="doc-title">Discharge Summary</div>
+{% if adm.is_mlc %}<div style="text-align:center"><span class="badge">MEDICO-LEGAL CASE · {{ adm.mlc_number }}</span>{% if adm.police_station %} · Police station: {{ adm.police_station }}{% endif %}</div>{% endif %}
+{% include "print/_patient.html" %}
+<table class="meta">
+  <tr><td class="k">IP No.</td><td>ADM-{{ adm.id }}</td><td class="k">Ward / bed</td><td>{{ ward.name }}</td></tr>
+  <tr><td class="k">Admitted</td><td>{{ adm.admitted_at|dt }}</td><td class="k">Discharged</td><td>{{ adm.discharged_at|dt if adm.discharged_at else "— (not yet)" }}</td></tr>
+  <tr><td class="k">Consultant</td><td>{{ doctor.full_name if doctor else "—" }}{% if doctor and doctor.license_no %} (Reg. {{ doctor.license_no }}){% endif %}</td><td class="k">Stay</td><td>{{ days }} day(s)</td></tr>
+  <tr><td class="k">Reason</td><td colspan="3">{{ adm.reason or "" }}</td></tr>
+  {% if inv and inv.icd10_codes %}<tr><td class="k">Diagnosis (ICD-10)</td><td colspan="3">{{ inv.icd10_codes }}</td></tr>{% endif %}
+</table>
+<h3>Course in hospital &amp; condition at discharge</h3>
+<div class="pre">{{ adm.discharge_summary or "—" }}</div>
+{% if lab_orders %}<h3>Key investigations</h3>
+<table class="lines"><tr><th>Test</th><th class="num">Result</th><th>Flag</th><th>Reference</th></tr>
+{% for o in lab_orders %}{% for i in o["items"] %}<tr><td>{{ i.name }}</td><td class="num">{% if i.result_value is not none %}{{ "%g"|format(i.result_value) }} {{ i.unit or "" }}{% else %}{{ i.result_text or "" }}{% endif %}</td><td>{{ i.flag or "" }}</td><td>{{ i.ref_text or "" }}</td></tr>{% endfor %}{% endfor %}
+</table>{% endif %}
+{% if meds %}<h3>Medicines on discharge</h3>
+<table class="lines"><tr><th>Medicine</th><th>Dose</th><th>How to take</th></tr>
+{% for it in meds %}<tr><td>{{ it.name }}</td><td><b>{{ it.dose_pattern or it.frequency or "" }}</b></td><td>{{ it.text_en }}<br>{{ it.text_2 }}</td></tr>{% endfor %}</table>{% endif %}
+<h3>Advice</h3>
+<div class="note">Return immediately or call {% if h.market == "IN" %}108 / 112{% else %}998 / 999{% endif %} if symptoms get worse, you develop high fever, breathlessness, chest pain, bleeding or confusion. Bring this summary to your follow-up visit.</div>
+<div class="sign"><div>Patient / attendant</div><div>{{ doctor.full_name if doctor else "Treating doctor" }}<br><span class="small">Signature</span></div></div>
+{% endblock %}

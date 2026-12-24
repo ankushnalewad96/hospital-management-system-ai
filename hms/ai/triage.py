@@ -12,10 +12,14 @@ DISCLAIMER = {
           "A licensed clinician must review. In an emergency {emergency}.",
     "ar": "الفرز الآلي للمساعدة فقط وليس تشخيصاً طبياً. في حالات الطوارئ {emergency}.",
     "hi": "स्वचालित ट्राइएज केवल सहायता के लिए है, यह निदान नहीं है। डॉक्टर द्वारा जांच ज़रूरी है। आपात स्थिति में {emergency}।",
+    "mr": "स्वयंचलित ट्रायज फक्त मदतीसाठी आहे, हे निदान नाही. डॉक्टरांनी तपासणे आवश्यक आहे. आपत्कालीन परिस्थितीत {emergency}.",
 }
 LEVEL_LABELS = {1: "Resuscitation", 2: "Emergent", 3: "Urgent", 4: "Less urgent", 5: "Non-urgent"}
 LEVEL_LABELS_AR = {1: "إنعاش فوري", 2: "طارئ", 3: "عاجل", 4: "أقل إلحاحاً", 5: "غير عاجل"}
 LEVEL_LABELS_HI = {1: "तुरंत जीवन रक्षा", 2: "आपातकालीन", 3: "अत्यावश्यक", 4: "कम अत्यावश्यक", 5: "सामान्य"}
+LEVEL_LABELS_MR = {1: "तात्काळ जीवनरक्षण", 2: "आपत्कालीन", 3: "तातडीचे", 4: "कमी तातडीचे", 5: "सामान्य"}
+# Cases a doctor in India must treat as medico-legal (police intimation): suggest the MLC flag
+MLC_RULES = {"major trauma", "poisoning / bites", "suicidal thoughts"}
 
 
 @dataclass
@@ -27,6 +31,7 @@ class Rule:
     red_flag: bool = False
     keywords_ar: list = field(default_factory=list)
     keywords_hi: list = field(default_factory=list)  # Hindi (Devanagari) and Hinglish (romanised Hindi)
+    keywords_mr: list = field(default_factory=list)  # Marathi (Devanagari and romanised)
 
 
 RULES = [
@@ -44,7 +49,11 @@ RULES = [
     Rule("anaphylaxis", ["throat swelling", "swollen tongue", "anaphylaxis", "severe allergic reaction"], 1, "EM", True,
          ["تورم الحلق", "حساسية شديدة"]),
     Rule("seizure", ["seizure", "convulsion", "fitting"], 2, "EM", True, ["تشنج", "نوبة صرع"]),
-    Rule("major trauma", ["car accident", "fell from height", "head injury", "severe burn", "stab", "gunshot"], 2, "EM", True,
+    Rule("poisoning / bites", ["poison", "poisoning", "overdose", "swallowed pills", "pesticide", "rat poison",
+                               "snake bite", "snakebite", "bitten by a snake", "scorpion sting"], 2, "EM", True,
+         ["تسمم", "جرعة زائدة", "لدغة ثعبان", "لدغة عقرب"]),
+    Rule("major trauma", ["car accident", "road accident", "fell from height", "head injury", "severe burn", "burns",
+                          "acid attack", "stab", "gunshot", "assault", "assaulted", "beaten up", "attacked"], 2, "EM", True,
          ["حادث سيارة", "إصابة في الرأس", "حرق شديد"]),
     Rule("suicidal thoughts", ["suicide", "kill myself", "end my life", "self harm", "self-harm"], 2, "PSY", True,
          ["انتحار", "أقتل نفسي", "إيذاء النفس"]),
@@ -108,6 +117,11 @@ ADVICE = {
            3: "आपको आज ही दिखाना चाहिए। हम आज का सबसे जल्दी समय देंगे।",
            4: "1-2 दिन में अपॉइंटमेंट लें। लक्षण बढ़ें तो तुरंत डॉक्टर को दिखाएं।",
            5: "अपनी सुविधा के अनुसार सामान्य अपॉइंटमेंट लें।"},
+    "mr": {1: "ताबडतोब {emergency} किंवा जवळच्या इमर्जन्सी विभागात जा. अपॉइंटमेंटची वाट पाहू नका.",
+           2: "आत्ताच इमर्जन्सी विभागात जा. लक्षणे वाढल्यास {emergency}.",
+           3: "तुम्हाला आजच दाखवायला हवे. आम्ही आजची सर्वात लवकरची वेळ देऊ.",
+           4: "1-2 दिवसांत अपॉइंटमेंट घ्या. लक्षणे वाढल्यास लगेच डॉक्टरांना दाखवा.",
+           5: "तुमच्या सोयीनुसार नेहमीची अपॉइंटमेंट घ्या."},
 }
 
 # Hindi in Devanagari and Hinglish (romanised Hindi, as most people type on WhatsApp)
@@ -121,7 +135,10 @@ HINDI_KEYWORDS = {
     "severe bleeding": ["बहुत खून", "खून बह रहा", "खून की उल्टी", "bahut khoon", "khoon beh raha", "khoon ki ulti"],
     "anaphylaxis": ["गला सूज", "जीभ सूज", "gala sooj", "jeebh sooj"],
     "seizure": ["दौरा पड़", "मिर्गी", "झटके", "daura pad", "mirgi", "jhatke"],
-    "major trauma": ["एक्सीडेंट", "सिर में चोट", "बुरी तरह जल", "accident ho gaya", "sir mein chot", "jal gaya"],
+    "major trauma": ["एक्सीडेंट", "सिर में चोट", "बुरी तरह जल", "मारपीट", "तेजाब", "accident ho gaya", "sir mein chot",
+                     "jal gaya", "maar peet", "maarpeet", "marpit"],
+    "poisoning / bites": ["ज़हर", "जहर", "कीटनाशक", "सांप ने काटा", "सांप काट", "बिच्छू", "zeher", "zehar", "jahar",
+                          "saanp ne kaata", "saap ne kata", "saanp kaat", "bichhu", "keetnashak"],
     "suicidal thoughts": ["आत्महत्या", "मरना चाहता", "मरना चाहती", "aatmahatya", "marna chahta", "marna chahti",
                           "khud ko khatam"],
     "pregnancy emergency": ["प्रसव पीड़ा", "पानी की थैली फट", "गर्भवती और खून", "labour shuru", "pani ki thaili"],
@@ -149,6 +166,37 @@ HINDI_KEYWORDS = {
     "routine check": ["जांच", "शुगर", "checkup karwana", "sugar test", "jaanch"],
 }
 
+MARATHI_KEYWORDS = {
+    "cardiac arrest / unresponsive": ["बेशुद्ध", "श्वास घेत नाही", "beshuddh", "shwas ghet nahi"],
+    "severe breathing difficulty": ["श्वास घ्यायला त्रास", "दम लागतो", "धाप लागते", "shwas ghyayla tras", "dam lagto"],
+    "possible heart attack": ["छातीत दुखत", "छातीत दुखणे", "छातीत कळ", "हृदयविकाराचा झटका", "chhatit dukhat",
+                              "chatit dukhat"],
+    "possible stroke": ["अर्धांगवायू", "तोंड वाकडे", "बोलायला त्रास", "ardhangvayu"],
+    "severe bleeding": ["खूप रक्त", "रक्तस्त्राव", "रक्ताची उलटी", "khup rakta"],
+    "seizure": ["फिट आली", "आकडी", "fit aali", "akdi"],
+    "major trauma": ["अपघात", "डोक्याला मार", "भाजले", "भाजला", "मारहाण", "apghat", "dokyala mar", "bhajla", "marhan"],
+    "poisoning / bites": ["विष प्यायले", "विष प्याला", "विषबाधा", "साप चावला", "विंचू चावला", "vish pyala", "sap chavla",
+                          "saap chavla", "vinchu chavla"],
+    "suicidal thoughts": ["जीव द्यायचा", "मरायचे आहे", "मरायचं आहे", "marayche aahe", "jeev dyaycha"],
+    "pregnancy emergency": ["प्रसूती कळा", "गरोदर आणि रक्त", "pani gela"],
+    "high fever": ["खूप ताप", "जास्त ताप", "khup tap", "jast tap"],
+    "fracture": ["हाड मोडले", "हाड तुटले", "haad modla"],
+    "dehydration": ["खूप उलट्या", "खूप जुलाब", "khup ultya", "khup julab"],
+    "fever / flu": ["ताप", "खोकला", "सर्दी", "घसा दुखत", "taap", "tap aala", "tap aahe", "khokla"],
+    "stomach upset": ["पोट दुखत", "पोटात दुखत", "जुलाब", "उलटी", "उलट्या", "pot dukhat", "potat dukhat", "julab"],
+    "ear/nose/throat": ["कान दुखत", "kaan dukhat"],
+    "musculoskeletal": ["कंबर दुखत", "गुडघे दुखत", "सांधे दुखत", "पाठ दुखत", "kambar dukhat", "gudghe dukhat"],
+    "urinary": ["लघवीला जळजळ", "लघवी करताना जळजळ", "laghvila jaljal"],
+    "headache": ["डोके दुखत", "डोकं दुखतंय", "डोकेदुखी", "doke dukhat", "dokedukhi"],
+    "eye problem": ["डोळे दुखत", "डोळा लाल", "dola lal"],
+    "pregnancy care": ["गरोदर", "garodar"],
+    "child illness": ["माझा मुलगा", "माझी मुलगी", "बाळाला", "मुलाला", "majha mulga", "mazi mulgi", "balala"],
+    "mental health": ["ताण", "झोप येत नाही", "zop yet nahi"],
+    "skin": ["खाज", "पुरळ", "khaj"],
+    "dental": ["दात", "दाढ दुखत", "daat dukhat"],
+    "routine check": ["तपासणी", "tapasni"],
+}
+
 
 def _norm(text):
     text = (text or "").lower()
@@ -168,6 +216,7 @@ def _contains(text, kw):
 
 for _r in RULES:
     _r.keywords_hi = HINDI_KEYWORDS.get(_r.name, [])
+    _r.keywords_mr = MARATHI_KEYWORDS.get(_r.name, [])
 
 
 def _emergency(lang):
@@ -180,7 +229,7 @@ def triage(text, age=None, pregnant=False, lang="en"):
     t = _norm(text)
     matches = []
     for rule in RULES:
-        if any(_contains(t, kw) for kw in rule.keywords + rule.keywords_ar + rule.keywords_hi):
+        if any(_contains(t, kw) for kw in rule.keywords + rule.keywords_ar + rule.keywords_hi + rule.keywords_mr):
             matches.append(rule)
 
     temp = re.search(r"(3[89]|4[0-2])(?:[.,]\d)?\s*(?:°|c|degrees|درجة)", t)
@@ -209,9 +258,10 @@ def triage(text, age=None, pregnant=False, lang="en"):
         dept = "OBG"
 
     red_flags = [r.name for r in matches if r.red_flag]
-    lang = lang if lang in ("en", "ar", "hi") else "en"
+    lang = lang if lang in ("en", "ar", "hi", "mr") else "en"
     em = _emergency(lang)
-    labels = {"en": LEVEL_LABELS, "ar": LEVEL_LABELS_AR, "hi": LEVEL_LABELS_HI}[lang]
+    labels = {"en": LEVEL_LABELS, "ar": LEVEL_LABELS_AR, "hi": LEVEL_LABELS_HI, "mr": LEVEL_LABELS_MR}[lang]
+    mlc = [r.name for r in matches if r.name in MLC_RULES]
     return {
         "level": level,
         "label": labels[level],
@@ -221,4 +271,6 @@ def triage(text, age=None, pregnant=False, lang="en"):
         "red_flags": red_flags,
         "advice": ADVICE[lang][level].format(emergency=em, Emergency=em[:1].upper() + em[1:]),
         "disclaimer": DISCLAIMER[lang].format(emergency=em),
+        # India: accidents, assault, burns, poisoning and suicide attempts are medico-legal cases
+        "mlc_suggested": bool(mlc), "mlc_reasons": mlc,
     }

@@ -86,7 +86,7 @@ if (!MARKET.languages.includes(lang)) lang = MARKET.languages[0];
 let token = sessionStorage.getItem("hms_token");
 let me = null;
 const t = k => k === "eid" ? (MARKET.id_label[lang] || MARKET.id_label.en) : (T[lang] && T[lang][k]) || T.en[k] || k;
-const locale = () => lang === "en" ? MARKET.locale : lang === "ar" ? "ar-" + MARKET.code : "hi-IN";
+const locale = () => lang === "en" ? MARKET.locale : lang === "ar" ? "ar-" + MARKET.code : lang + "-IN";
 const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const localTime = s => s ? new Date(s.replace(" ", "T") + "Z").toLocaleString(locale(), {dateStyle: "medium", timeStyle: "short"}) : "";
 const aed = n => new Intl.NumberFormat(locale(), {style: "currency", currency: MARKET.currency, minimumFractionDigits: 2}).format(Number(n || 0));
@@ -99,11 +99,19 @@ async function api(path, opts = {}) {
   return data;
 }
 
+// Printing: open the tab first (pop-up blockers allow it on a click), then send it to a one-time print URL
+async function printDoc(kind, id) {
+  const w = window.open("about:blank", "_blank");
+  try { const r = await api("/api/print-ticket", {method: "POST", body: JSON.stringify({kind, id})}); w.location = r.url; }
+  catch (e) { if (w) w.close(); alert(e.message); }
+}
+const printBtn = (kind, id, label = "🖨") => `<button class="secondary" onclick="printDoc('${kind}', ${Number(id)})">${label}</button>`;
+
 function applyLang() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
-  const NAMES = {en: "English", ar: "العربية", hi: "हिन्दी"};
+  const NAMES = {en: "English", ar: "العربية", hi: "हिन्दी", mr: "मराठी"};
   const next = MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length];
   document.getElementById("lang").textContent = NAMES[next];
 }
@@ -116,7 +124,7 @@ const TABS = {
   pharmacy: ["admin", "pharmacist", "doctor"],
   billing: ["admin", "billing", "receptionist"],
   whatsapp: ["admin", "doctor", "nurse", "receptionist"],
-  account: ["admin", "doctor", "nurse", "receptionist", "pharmacist", "billing"],
+  account: ["admin", "doctor", "nurse", "receptionist", "pharmacist", "billing", "lab"],
 };
 let current = "overview";
 
@@ -206,14 +214,15 @@ const views = {
     const f = await api("/api/pharmacy/forecast").catch(() => null);
     const meds = await api("/api/pharmacy/medicines");
     v.innerHTML = (f ? `<div class="card"><h3>${t("reorder")}</h3>${table(f.filter(x => x.needs_reorder || x.expiring_within_60_days), [["Medicine", "name"], ["Stock", "stock_qty"], ["Daily use", "avg_daily_use"], ["Days of cover", "days_of_cover"], ["Order qty", r => `<b>${h(r.suggested_reorder_qty)}</b>`], ["Expiring", r => r.expiring_within_60_days ? '<span class="pill warn">≤60d</span>' : ""]])}</div>` : "")
-      + `<div class="card section">${table(meds, [["Code", "code"], ["Name", "name"], ["Generic", "generic_name"], ["Stock", "stock_qty"], ["Price", r => aed(r.unit_price)], ["VAT", r => r.mohap_registered ? "0%" : "5%"], ["Expiry", "expiry_date"]])}</div>`;
+      + `<div class="card section">${table(meds, [["Code", "code"], ["Name", "name"], ["Generic", "generic_name"], ["Stock", "stock_qty"], [MARKET.code === "IN" ? "MRP" : "Price", r => aed(r.unit_price)], [MARKET.tax_name, r => MARKET.code === "IN" ? Math.round((r.tax_rate ?? 0.05) * 100) + "%" : (r.mohap_registered ? "0%" : "5%")],
+      ...(MARKET.code === "IN" ? [["Schedule", r => `<span class="pill ${["H1", "X"].includes(r.schedule) ? "bad" : r.schedule === "H" ? "warn" : ""}">${h(r.schedule || "OTC")}</span>`]] : []), ["Expiry", "expiry_date"]])}</div>`;
   },
 
   async billing(v) {
     const inv = await api("/api/billing/invoices");
     v.innerHTML = `<div class="card"><h3>${t("invoices")}</h3>${table(inv, [["No.", "invoice_no"], ["Patient", "patient_name"], ["Insurer", "insurer_name"], ["Subtotal", r => aed(r.subtotal)], ["VAT", r => aed(r.vat_amount)], ["Total", r => aed(r.total)],
       ["Patient share", r => aed(r.patient_share)], ["Status", r => `<span class="pill">${h(r.status)}</span>`], ["Claim", r => `<span class="pill">${h(r.claim_status)}</span>`],
-      ["", r => r.insurer_id ? `<button class="secondary" data-check="${r.id}">${t("claimCheck")}</button>` : ""]])}<div id="cc" class="section"></div></div>`;
+      ["", r => (r.insurer_id ? `<button class="secondary" data-check="${r.id}">${t("claimCheck")}</button> ` : "") + printBtn("bill", r.id)]])}<div id="cc" class="section"></div></div>`;
     v.querySelectorAll("button[data-check]").forEach(b => b.onclick = async () => {
       const r = await api(`/api/billing/invoices/${b.dataset.check}/claim-check`);
       document.getElementById("cc").innerHTML = `<p><span class="pill ${r.ready ? "ok" : "bad"}">${r.ready ? "Ready to submit" : "Fix before submitting"}</span></p>` +
@@ -291,6 +300,7 @@ async function start() {
   document.getElementById("logout").classList.remove("hidden");
   document.getElementById("who").textContent = `${me.full_name} · ${me.role}`;
   if (me.restrictions && me.restrictions.length) current = "account";
+  else if (!(TABS[current] || []).includes(me.role)) current = Object.keys(TABS).find(k => TABS[k].includes(me.role)) || "account";
   renderTabs(); render();
 }
 
@@ -322,5 +332,6 @@ document.getElementById("lang").onclick = () => { lang = MARKET.languages[(MARKE
 applyLang();
 if (token) start();
 </script>
+<script src="{{ url_for('static', filename='console_ext.js') }}"></script>
 </body>
 </html>

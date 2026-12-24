@@ -36,6 +36,7 @@ class Market:
     tax_by_category: dict = field(default_factory=dict)
     default_facility: str = ""
     icd_system: str = "ICD-10-CM"
+    default_address: str = ""
 
     # ---- behaviour that differs by market
     def normalize_phone(self, value):
@@ -83,25 +84,30 @@ UAE = Market(
     knowledge_dir=str(BASE_DIR / "knowledge"),
     tax_by_category={"zero": 0.0, "exempt": 0.0, "standard": uae.VAT_STANDARD_RATE},
     default_facility="Al Noor Smart Hospital", icd_system="ICD-10-CM",
+    default_address="Sheikh Zayed Road, Al Barsha, Dubai, UAE",
 )
 
 INDIA = Market(
     code="IN", country="India", currency="INR", locale="en-IN", tax_name="GST", tax_id_label="GSTIN",
-    timezone="Asia/Kolkata", regulator="NHA (ABDM)", hie="ABDM", languages=("en", "hi", "ar"),
+    timezone="Asia/Kolkata", regulator="NHA (ABDM)", hie="ABDM", languages=("en", "hi", "mr", "ar"),
     clinic_days=(0, 1, 2, 3, 4, 5), id_field="abha_number",
-    id_label={"en": "ABHA number", "hi": "आभा (ABHA) नंबर", "ar": "رقم ABHA"},
+    id_label={"en": "ABHA number", "hi": "आभा (ABHA) नंबर", "mr": "आभा (ABHA) क्रमांक", "ar": "رقم ABHA"},
     id_hint={"en": "your ABHA number (14 digits), mobile number, or MRN",
              "hi": "अपना आभा (ABHA) नंबर (14 अंक), मोबाइल नंबर या MRN",
+             "mr": "तुमचा आभा (ABHA) क्रमांक (14 अंक), मोबाइल नंबर किंवा MRN",
              "ar": "رقم ABHA أو رقم الهاتف المتحرك أو رقم الملف الطبي"},
     emergency={"en": "call 108 (ambulance) or 112", "hi": "108 (एम्बुलेंस) या 112 पर कॉल करें",
+               "mr": "108 (रुग्णवाहिका) किंवा 112 वर कॉल करा",
                "ar": "اتصل بالرقم 108 (الإسعاف) أو 112"},
     bring={"en": "a photo ID, your ABHA card (if you have one) and your insurance or Ayushman card",
            "hi": "फोटो पहचान पत्र, आभा कार्ड (यदि हो) और बीमा या आयुष्मान कार्ड",
+           "mr": "फोटो ओळखपत्र, आभा कार्ड (असल्यास) आणि विमा किंवा आयुष्मान कार्ड",
            "ar": "إثبات الهوية وبطاقة التأمين"},
     contact="1800-000-0000", regions=tuple(india.STATES), region_label="State",
     knowledge_dir=str(BASE_DIR / "knowledge_in"),
     tax_by_category={"zero": 0.0, "exempt": 0.0, "standard": india.GST_STANDARD},
     default_facility="Sanjeevani Smart Hospital", icd_system="ICD-10 (WHO)",
+    default_address="Baner Road, Pune, Maharashtra 411045",
 )
 
 MARKETS = {"AE": UAE, "IN": INDIA}
@@ -130,8 +136,22 @@ def apply_defaults(config):
     m = get(config.get("MARKET"))
     config["MARKET"] = m.code
     defaults = {"FACILITY_NAME": m.default_facility, "REGULATOR": m.regulator, "TIMEZONE": m.timezone,
+                "FACILITY_ADDRESS": m.default_address, "FACILITY_PHONE": m.contact,
                 "CURRENCY": m.currency, "DEFAULT_LANGUAGE": m.languages[0], "CLINIC_DAYS": list(m.clinic_days)}
     for k, v in defaults.items():
         if config.get(k) in (None, ""):
             config[k] = v
+    if m.code == "IN" and not config.get("PHARMACY_DRUG_LICENSE"):
+        config["PHARMACY_DRUG_LICENSE"] = "MH-PUN-000000 (20B) / MH-PUN-000001 (21B) [demo]"
     return m
+
+
+def use_local_time(config):
+    """Run the process on the hospital's time zone so 'now' matches the clinic clock.
+    Cloud servers run on UTC, which would shift every slot by hours (Dubai +4, India +5:30)."""
+    import os
+    import time
+    tz = config.get("TIMEZONE")
+    if tz and hasattr(time, "tzset"):
+        os.environ["TZ"] = tz
+        time.tzset()

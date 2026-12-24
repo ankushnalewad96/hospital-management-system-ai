@@ -1,7 +1,8 @@
 from flask import Blueprint, g, jsonify, request
 
-from .. import db, services
+from .. import db, ipd, market, services
 from ..ai.clinical import suggest_icd10
+from ..ai.triage import triage
 from ..india import mask_aadhaar
 from ..auth import CLINICAL, FRONT_DESK, ApiError, audit, roles_required
 from ..utils import body, get_or_404, paginate
@@ -95,6 +96,8 @@ def add_encounter(pid):
         "diagnosis_text": d.get("diagnosis_text"),
         "icd10_codes": ",".join(codes) if isinstance(codes, list) else codes,
         "vitals": d.get("vitals") if isinstance(d.get("vitals"), str) else (None if d.get("vitals") is None else str(d["vitals"])),
+        "is_mlc": 1 if d.get("is_mlc") else 0,
+        "mlc_number": (d.get("mlc_number") or ipd.next_mlc_number()) if d.get("is_mlc") else None,
     })
     if d.get("appointment_id"):
         appt = db.query("SELECT status FROM appointments WHERE id = ?", (d["appointment_id"],), one=True)
@@ -103,6 +106,11 @@ def add_encounter(pid):
     audit("create", "encounter", eid, detail=f"patient={pid}")
     enc = db.query("SELECT * FROM encounters WHERE id = ?", (eid,), one=True)
     enc["icd10_suggestions"] = suggestions
+    if market.current().code == "IN" and not enc["is_mlc"]:
+        tri = triage(" ".join(filter(None, [d.get("chief_complaint"), d.get("diagnosis_text"), d.get("notes")])))
+        if tri["mlc_suggested"]:
+            enc["mlc_suggestion"] = {"reasons": tri["mlc_reasons"], "message": "This looks like a medico-legal case "
+                                     "(accident / assault / burns / poisoning / self-harm). Mark it as MLC and inform the police."}
     return jsonify(enc), 201
 
 
