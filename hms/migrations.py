@@ -48,4 +48,17 @@ MIGRATIONS = [
         );
         CREATE INDEX IF NOT EXISTS idx_tokens_user ON auth_tokens(user_id);
     """),
+    (4, "india market", """
+        -- National health ID for India (ABHA) and masked Aadhaar (last 4 digits only, never the full number)
+        ALTER TABLE patients ADD COLUMN abha_number TEXT;
+        ALTER TABLE patients ADD COLUMN abha_address TEXT;
+        ALTER TABLE patients ADD COLUMN aadhaar_last4 TEXT;
+        ALTER TABLE patients ADD COLUMN state TEXT;
+        ALTER TABLE patients ADD COLUMN pmjay_id TEXT;
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_patients_abha ON patients(abha_number);
+        -- Explicit tax rate per item (overrides the market's category default, e.g. GST 5% / 0% medicines)
+        ALTER TABLE services ADD COLUMN tax_rate REAL;
+        ALTER TABLE medicines ADD COLUMN tax_rate REAL;
+        ALTER TABLE departments ADD COLUMN name_hi TEXT;
+    """),
 ]

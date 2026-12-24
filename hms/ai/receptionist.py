@@ -1,7 +1,7 @@
 """AI Receptionist: bilingual (English / Arabic) conversational front desk.
 
 Capabilities
-  * Emergency detection on every message -> directs to 998 / ER immediately
+  * Emergency detection on every message -> directs to the local emergency number / ER immediately
   * Symptom triage -> routes to the right department
   * Patient identification by Emirates ID, UAE mobile or MRN; quick registration
   * Books, lists and cancels appointments using the smart scheduler
@@ -18,23 +18,25 @@ from datetime import datetime
 
 from flask import current_app
 
-from .. import db, services
+from .. import db, market, services
 from ..auth import ApiError
-from ..uae import is_arabic, normalize_emirates_id, normalize_uae_phone
+from ..india import is_devanagari
+from ..uae import is_arabic
 from . import rag, scheduler
 from .triage import triage
 
+# {emergency}, {id_hint}, {id_label}, {bring}, {contact} and {facility} are filled from the market profile.
 T = {
     "en": {
         "greet": "Hello! I'm the virtual receptionist at {facility}. I can book or cancel appointments, check your symptoms, "
                  "and answer questions about hours, insurance and visiting. How can I help?",
-        "emergency": "⚠️ This sounds like an emergency ({flags}). Please call 998 now or go to the nearest Emergency "
+        "emergency": "⚠️ This sounds like an emergency ({flags}). Please {emergency} now or go to the nearest Emergency "
                      "Department. Our ER is open 24/7. Do not wait for an appointment.",
-        "ask_id": "Sure. Please share your Emirates ID (784-XXXX-XXXXXXX-X), UAE mobile number, or MRN so I can find your file.",
-        "ask_id_wa": "I couldn't find a file linked to this WhatsApp number. Please send your Emirates ID or MRN, "
+        "ask_id": "Sure. Please share {id_hint} so I can find your file.",
+        "ask_id_wa": "I couldn't find a file linked to this WhatsApp number. Please send your {id_label} or MRN, "
                      "or reply with your full name to register as a new patient.",
         "not_found": "I couldn't find a file with that. To register you quickly, please tell me your full name (first and last).",
-        "need_contact": "I still need a way to identify you: please send your Emirates ID or UAE mobile number.",
+        "need_contact": "I still need a way to identify you: please send your {id_label} or mobile number.",
         "bad_name": "Please send your first and last name.",
         "registered": "Thanks {name}, you're registered (MRN {mrn}).",
         "found": "Welcome back, {name}.",
@@ -43,26 +45,26 @@ T = {
         "slots": "Here are the best available slots:\n{list}\nReply with the number to book, or 'more' for other options.",
         "no_slots": "Sorry, there are no free slots in the next few days for {dept}. I've flagged this for our team to call you back.",
         "pick_number": "Please reply with a number from the list (e.g. 1).",
-        "booked": "✅ Booked! {doctor} ({dept}) on {when}. Please arrive 15 minutes early and bring your Emirates ID and insurance card. Reference: #{id}.",
+        "booked": "✅ Booked! {doctor} ({dept}) on {when}. Please arrive 15 minutes early and bring {bring}. Reference: #{id}.",
         "no_upcoming": "You don't have any upcoming appointments.",
         "upcoming": "Your upcoming appointments:\n{list}",
         "cancel_pick": "Which appointment should I cancel?\n{list}\nReply with the number.",
         "cancelled": "Your appointment on {when} has been cancelled. Would you like to book another time?",
         "handoff": "I'm not completely sure about that. I've passed your question to our front-desk team, who will reply shortly. "
-                   "You can also call us on 800-HOSPITAL.",
+                   "You can also call us on {contact}.",
         "reset": "No problem, let's start again. How can I help?",
         "error": "Sorry, something went wrong: {msg}",
     },
     "ar": {
         "greet": "مرحباً! أنا موظف الاستقبال الافتراضي في {facility}. يمكنني حجز المواعيد أو إلغاؤها، وتقييم الأعراض، "
                  "والإجابة عن أسئلتك حول ساعات العمل والتأمين والزيارة. كيف يمكنني مساعدتك؟",
-        "emergency": "⚠️ يبدو أن هذه حالة طارئة ({flags}). يرجى الاتصال بالرقم 998 فوراً أو التوجه إلى أقرب قسم طوارئ. "
+        "emergency": "⚠️ يبدو أن هذه حالة طارئة ({flags}). {emergency} فوراً أو توجه إلى أقرب قسم طوارئ. "
                      "قسم الطوارئ لدينا يعمل على مدار الساعة.",
-        "ask_id": "بكل سرور. يرجى إرسال رقم الهوية الإماراتية أو رقم الهاتف المتحرك أو رقم الملف الطبي.",
-        "ask_id_wa": "لم أجد ملفاً مرتبطاً برقم واتساب هذا. يرجى إرسال رقم الهوية الإماراتية أو رقم الملف الطبي، "
+        "ask_id": "بكل سرور. يرجى إرسال {id_hint}.",
+        "ask_id_wa": "لم أجد ملفاً مرتبطاً برقم واتساب هذا. يرجى إرسال {id_label} أو رقم الملف الطبي، "
                      "أو اكتب اسمك الكامل للتسجيل كمريض جديد.",
         "not_found": "لم أجد ملفاً بهذه البيانات. لتسجيلك بسرعة، يرجى كتابة اسمك الكامل (الاسم الأول واسم العائلة).",
-        "need_contact": "أحتاج إلى رقم الهوية الإماراتية أو رقم الهاتف المتحرك للتعرف عليك.",
+        "need_contact": "أحتاج إلى {id_label} أو رقم الهاتف المتحرك للتعرف عليك.",
         "bad_name": "يرجى كتابة الاسم الأول واسم العائلة.",
         "registered": "شكراً {name}، تم تسجيلك (رقم الملف {mrn}).",
         "found": "أهلاً بعودتك، {name}.",
@@ -71,7 +73,7 @@ T = {
         "slots": "هذه أفضل المواعيد المتاحة:\n{list}\nأرسل رقم الموعد للحجز.",
         "no_slots": "عذراً، لا توجد مواعيد متاحة في الأيام القادمة لقسم {dept}. سيتواصل معك فريقنا قريباً.",
         "pick_number": "يرجى إرسال رقم من القائمة (مثلاً 1).",
-        "booked": "✅ تم الحجز! {doctor} ({dept}) بتاريخ {when}. يرجى الحضور قبل 15 دقيقة مع الهوية الإماراتية وبطاقة التأمين. المرجع: #{id}.",
+        "booked": "✅ تم الحجز! {doctor} ({dept}) بتاريخ {when}. يرجى الحضور قبل 15 دقيقة مع {bring}. المرجع: #{id}.",
         "no_upcoming": "لا توجد لديك مواعيد قادمة.",
         "upcoming": "مواعيدك القادمة:\n{list}",
         "cancel_pick": "أي موعد تريد إلغاءه؟\n{list}\nأرسل الرقم.",
@@ -80,21 +82,58 @@ T = {
         "reset": "لا مشكلة، لنبدأ من جديد. كيف يمكنني مساعدتك؟",
         "error": "عذراً، حدث خطأ: {msg}",
     },
+    "hi": {
+        "greet": "नमस्ते! मैं {facility} की वर्चुअल रिसेप्शनिस्ट हूं। मैं अपॉइंटमेंट बुक या कैंसिल कर सकती हूं, आपके लक्षण "
+                 "देख सकती हूं, और समय, बीमा व मुलाकात से जुड़े सवालों के जवाब दे सकती हूं। मैं आपकी क्या मदद करूं?",
+        "emergency": "⚠️ यह आपात स्थिति लगती है ({flags})। कृपया तुरंत {emergency} या नज़दीकी इमरजेंसी विभाग जाएं। "
+                     "हमारी इमरजेंसी 24 घंटे खुली है। अपॉइंटमेंट का इंतज़ार न करें।",
+        "ask_id": "ज़रूर। आपकी फ़ाइल ढूंढने के लिए कृपया {id_hint} भेजें।",
+        "ask_id_wa": "इस WhatsApp नंबर से जुड़ी कोई फ़ाइल नहीं मिली। कृपया अपना {id_label} या MRN भेजें, "
+                     "या नए मरीज़ के रूप में रजिस्टर करने के लिए अपना पूरा नाम लिखें।",
+        "not_found": "इस जानकारी से कोई फ़ाइल नहीं मिली। जल्दी रजिस्ट्रेशन के लिए कृपया अपना पूरा नाम (पहला और आखिरी) लिखें।",
+        "need_contact": "पहचान के लिए कृपया अपना {id_label} या मोबाइल नंबर भेजें।",
+        "bad_name": "कृपया अपना पहला और आखिरी नाम लिखें।",
+        "registered": "धन्यवाद {name}, आपका रजिस्ट्रेशन हो गया है (MRN {mrn})।",
+        "found": "फिर से स्वागत है, {name}।",
+        "ask_reason": "आप किस कारण से दिखाना चाहते हैं, या आपको क्या तकलीफ है?",
+        "triage": "आपने जो बताया उसके आधार पर मेरा सुझाव है: {dept} (प्राथमिकता: {label})। {advice}",
+        "slots": "ये सबसे अच्छे उपलब्ध समय हैं:\n{list}\nबुक करने के लिए नंबर भेजें, या दूसरे समय के लिए 'more' लिखें।",
+        "no_slots": "माफ़ कीजिए, अगले कुछ दिनों में {dept} में कोई समय खाली नहीं है। हमारी टीम आपको कॉल करेगी।",
+        "pick_number": "कृपया सूची में से एक नंबर भेजें (जैसे 1)।",
+        "booked": "✅ बुक हो गया! {doctor} ({dept}), {when}। कृपया 15 मिनट पहले आएं और साथ लाएं: {bring}। संदर्भ: #{id}।",
+        "no_upcoming": "आपकी कोई आने वाली अपॉइंटमेंट नहीं है।",
+        "upcoming": "आपकी आने वाली अपॉइंटमेंट:\n{list}",
+        "cancel_pick": "कौन सी अपॉइंटमेंट कैंसिल करूं?\n{list}\nनंबर भेजें।",
+        "cancelled": "{when} की आपकी अपॉइंटमेंट कैंसिल कर दी गई है। क्या आप कोई दूसरा समय बुक करना चाहेंगे?",
+        "handoff": "मुझे इसका पक्का जवाब नहीं पता। मैंने आपका सवाल हमारी रिसेप्शन टीम को भेज दिया है, वे जल्दी जवाब देंगे। "
+                   "आप हमें {contact} पर कॉल भी कर सकते हैं।",
+        "reset": "कोई बात नहीं, फिर से शुरू करते हैं। मैं क्या मदद करूं?",
+        "error": "माफ़ कीजिए, कुछ गड़बड़ हो गई: {msg}",
+    },
 }
 
 INTENTS = {
-    "reset": ["start over", "restart", "reset", "cancel that", "never mind", "nevermind", "ابدأ من جديد", "إعادة"],
-    "greet": ["hello", "hi", "hey", "good morning", "good evening", "salam", "marhaba", "مرحبا", "السلام عليكم", "اهلا", "أهلا"],
-    "cancel": ["cancel my appointment", "cancel appointment", "cancel booking", "cancel", "الغاء", "إلغاء", "الغي", "ألغي"],
-    "my_appts": ["my appointment", "my appointments", "when is my", "upcoming appointment", "check my booking", "موعدي", "مواعيدي"],
+    "reset": ["start over", "restart", "reset", "cancel that", "never mind", "nevermind", "ابدأ من جديد", "إعادة",
+              "फिर से शुरू", "dobara shuru"],
+    "greet": ["hello", "hi", "hey", "good morning", "good evening", "salam", "marhaba", "مرحبا", "السلام عليكم", "اهلا", "أهلا",
+              "namaste", "namaskar", "नमस्ते", "नमस्कार"],
+    "cancel": ["cancel my appointment", "cancel appointment", "cancel booking", "cancel", "الغاء", "إلغاء", "الغي", "ألغي",
+               "रद्द", "कैंसिल"],
+    "my_appts": ["my appointment", "my appointments", "when is my", "upcoming appointment", "check my booking", "موعدي", "مواعيدي",
+                 "meri appointment", "मेरी अपॉइंटमेंट"],
     "book": ["book", "appointment", "see a doctor", "see doctor", "schedule", "consultation", "reserve",
-             "حجز", "احجز", "موعد", "أريد طبيب", "اريد طبيب"],
-    "human": ["human", "agent", "real person", "talk to someone", "speak to someone", "operator", "موظف", "شخص حقيقي"],
+             "حجز", "احجز", "موعد", "أريد طبيب", "اريد طبيب",
+             "अपॉइंटमेंट", "डॉक्टर से मिलना", "दिखाना है", "बुक", "doctor ko dikhana", "dikhana hai"],
+    "human": ["human", "agent", "real person", "talk to someone", "speak to someone", "operator", "موظف", "شخص حقيقي",
+              "इंसान से बात", "स्टाफ से बात", "kisi insaan se baat", "staff se baat"],
 }
 
-ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩०१२३४५६७८९", "01234567890123456789")  # Arabic + Devanagari digits
 EID_RE = re.compile(r"784[-\s]?\d{4}[-\s]?\d{7}[-\s]?\d")
 PHONE_RE = re.compile(r"(?:\+?971|00971|0)?\s?5\d[\s-]?\d{3}[\s-]?\d{4}")
+ABHA_RE = re.compile(r"(?<!\d)\d{2}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}(?!\d)")
+PHONE_IN_RE = re.compile(r"(?<!\d)(?:\+?91[\s-]?|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)")
+ID_RES = {"AE": (EID_RE, PHONE_RE), "IN": (ABHA_RE, PHONE_IN_RE)}
 MRN_RE = re.compile(r"\bMRN\d{6,}\b", re.I)
 
 
@@ -122,11 +161,15 @@ def _fmt_when(iso, lang):
     return dt.strftime("%a %d %b %Y, %H:%M") if lang == "en" else dt.strftime("%d/%m/%Y %H:%M")
 
 
+def _id_res():
+    return ID_RES[market.current().code]
+
+
 def _dept_name(code, lang):
-    row = db.query("SELECT name_en, name_ar FROM departments WHERE code = ?", (code,), one=True)
+    row = db.query("SELECT name_en, name_ar, name_hi FROM departments WHERE code = ?", (code,), one=True)
     if not row:
         return code
-    return row["name_ar"] if lang == "ar" else row["name_en"]
+    return {"ar": row["name_ar"], "hi": row["name_hi"]}.get(lang) or row["name_en"]
 
 
 class Receptionist:
@@ -151,8 +194,12 @@ class Receptionist:
 
     # ---------------------------------------------------------------- helpers
     def t(self, key, **kw):
+        m = market.current()
         kw.setdefault("facility", current_app.config["FACILITY_NAME"])
-        return T[self.lang][key].format(**kw)
+        for k in ("emergency", "id_hint", "id_label", "bring"):
+            kw.setdefault(k, m.text(getattr(m, k), self.lang))
+        kw.setdefault("contact", m.contact)
+        return T.get(self.lang, T["en"])[key].format(**kw)
 
     def _save(self, needs_human=None):
         db.execute("UPDATE chat_sessions SET state = ?, language = ?, patient_id = ?, updated_at = datetime('now'), "
@@ -181,6 +228,8 @@ class Receptionist:
             return self._reply(self.t("greet"), "greet")
         if is_arabic(text):
             self.lang = "ar"
+        elif is_devanagari(text):
+            self.lang = "hi"
         elif re.search(r"[a-zA-Z]{3,}", text):
             self.lang = "en"
         self._log("user", text)
@@ -227,7 +276,7 @@ class Receptionist:
             return self._reply(msg + "\n\n" + self.t("ask_id"), "triage", triage=tri)
 
         # 4. Knowledge base (RAG)
-        res = rag.answer(norm, current_app.config["KNOWLEDGE_DIR"])
+        res = rag.answer(norm, market.knowledge_dir())
         if res["answer"] and res["confidence"] >= 0.25:
             return self._reply(res["answer"], "faq", sources=res["sources"], confidence=res["confidence"])
         return self._reply(self.t("handoff"), "handoff", handoff=True)
@@ -258,14 +307,14 @@ class Receptionist:
     def _try_identify(self, text):
         c = self._try_extract_contact(text)
         mrn = MRN_RE.search(text)
-        eid_v, phone_v = c["emirates_id"], c["phone"]
-        if not (eid_v or phone_v or mrn):
+        id_v, phone_v = c["national_id"], c["phone"]
+        if not (id_v or phone_v or mrn):
             return None
-        p = services.find_patient(emirates_id=eid_v, phone=phone_v, mrn=mrn.group(0) if mrn else None)
+        p = services.find_patient(national_id=id_v, phone=phone_v, mrn=mrn.group(0) if mrn else None)
         if p:
             self.state["patient_id"] = p["id"]
             return self._after_identified(self.state.get("flow"), prefix=self.t("found", name=p["first_name"]) + " ")
-        self.state.update({"step": "register_name", "reg": {"emirates_id": eid_v, "phone": phone_v}})
+        self.state.update({"step": "register_name", "reg": {"national_id": id_v, "phone": phone_v}})
         return self._reply(self.t("not_found"), "register")
 
     def _after_identified(self, flow, prefix):
@@ -312,7 +361,7 @@ class Receptionist:
                 msg = self.t("triage", dept=_dept_name(tri["department_code"], self.lang), label=tri["label"], advice=tri["advice"])
                 return self._offer_slots(prefix=msg + "\n\n")
             if step == "choose_slot":
-                if _has(text, ["more", "other", "المزيد", "غير"]):
+                if _has(text, ["more", "other", "المزيد", "غير", "और", "दूसरा समय"]):
                     return self._offer_slots(offset=len(self.state.get("options", [])) + self.state.get("offset", 0))
                 return self._choose_slot(text)
             if step == "choose_cancel":
@@ -328,8 +377,10 @@ class Receptionist:
         reg.update({k: v for k, v in idm.items() if v})
         if self.phone and not reg.get("phone"):
             reg["phone"] = self.phone
-        name = PHONE_RE.sub("", EID_RE.sub("", text)).strip(" ,.-")
-        name = re.sub(r"(?i)^(my name is|i am|i'm|name:|اسمي|انا)\s*", "", name).strip()
+        id_re, phone_re = _id_res()
+        name = phone_re.sub("", id_re.sub("", text)).strip(" ,.-।")
+        name = re.sub(r"(?i)^(my name is|i am|i'm|name:|اسمي|انا|मेरा नाम|mera naam)\s*", "", name).strip()
+        name = re.sub(r"\s+(है|hai)$", "", name).strip()
         parts = [p for p in re.split(r"\s+", name) if p and not re.search(r"\d", p)]
         if len(parts) < 2 and reg.get("pending_name"):
             name = reg["pending_name"]
@@ -337,11 +388,11 @@ class Receptionist:
         if len(parts) < 2:
             self.state["reg"] = reg
             return self._reply(self.t("bad_name"), "register")
-        if not reg.get("emirates_id") and not reg.get("phone"):
+        if not reg.get("national_id") and not reg.get("phone"):
             self.state["reg"] = {**reg, "pending_name": name}
             return self._reply(self.t("need_contact"), "register")
         data = {"first_name": parts[0], "last_name": " ".join(parts[1:]),
-                "preferred_language": self.lang, "emirates_id": reg.get("emirates_id"), "phone": reg.get("phone")}
+                "preferred_language": self.lang, market.current().id_field: reg.get("national_id"), "phone": reg.get("phone")}
         if is_arabic(name):
             data["full_name_ar"] = name
         p = services.register_patient({k: v for k, v in data.items() if v})
@@ -352,11 +403,13 @@ class Receptionist:
 
     @staticmethod
     def _try_extract_contact(text):
-        eid = EID_RE.search(text)
-        phone = PHONE_RE.search(EID_RE.sub(" ", text))
-        # Drop IDs that fail the checksum so a typo never gets stored on a new file
-        return {"emirates_id": normalize_emirates_id(eid.group(0)) if eid else None,
-                "phone": normalize_uae_phone(phone.group(0)) if phone else None}
+        m = market.current()
+        id_re, phone_re = _id_res()
+        nid = id_re.search(text)
+        phone = phone_re.search(id_re.sub(" ", text))
+        # Drop IDs that fail validation so a typo never gets stored on a new file
+        return {"national_id": m.normalize_id(nid.group(0)) if nid else None,
+                "phone": m.normalize_phone(phone.group(0)) if phone else None}
 
     def _offer_slots(self, prefix="", offset=0):
         tri = self.state.get("triage") or triage(self.state.get("reason", ""), lang=self.lang)
@@ -383,7 +436,8 @@ class Receptionist:
         m = re.search(r"\b(\d{1,2})\b", text)
         if m and 1 <= int(m.group(1)) <= n:
             return int(m.group(1)) - 1
-        words = {"first": 0, "second": 1, "third": 2, "الأول": 0, "الاول": 0, "الثاني": 1, "الثالث": 2}
+        words = {"first": 0, "second": 1, "third": 2, "الأول": 0, "الاول": 0, "الثاني": 1, "الثالث": 2,
+                 "पहला": 0, "दूसरा": 1, "तीसरा": 2, "pehla": 0, "doosra": 1, "teesra": 2}
         for w, i in words.items():
             if w in text.lower() and i < n:
                 return i

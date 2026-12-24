@@ -2,7 +2,7 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, current_app, jsonify, request
 
-from .. import db, services
+from .. import db, market, services
 from ..ai import rag
 from ..ai.clinical import check_prescription, suggest_icd10
 from ..ai.receptionist import Receptionist
@@ -44,14 +44,14 @@ def ask():
     rate_limit("public_ai", current_app.config["RATE_LIMIT_PUBLIC_PER_MIN"])
     d = body()
     require(d, "question")
-    return jsonify(rag.answer(str(d["question"])[:500], current_app.config["KNOWLEDGE_DIR"]))
+    return jsonify(rag.answer(str(d["question"])[:500], market.knowledge_dir()))
 
 
 # ------------------------------------------------------------ staff-facing
 @bp.get("/ai/kb/search")
 @roles_required()
 def kb_search():
-    kb = rag.get_kb(current_app.config["KNOWLEDGE_DIR"])
+    kb = rag.get_kb(market.knowledge_dir())
     return jsonify(kb.search(request.args.get("q", ""), k=request.args.get("k", 5, type=int)))
 
 
@@ -68,9 +68,9 @@ def kb_add():
     d = body()
     require(d, "title", "content")
     did = db.insert("kb_documents", {"title": d["title"], "content": d["content"], "language": d.get("language", "en")})
-    rag.get_kb(current_app.config["KNOWLEDGE_DIR"], refresh=True)
+    rag.get_kb(market.knowledge_dir(), refresh=True)
     audit("create", "kb_document", did)
-    return jsonify({"id": did, "chunks": len(rag.get_kb(current_app.config["KNOWLEDGE_DIR"]).chunks)}), 201
+    return jsonify({"id": did, "chunks": len(rag.get_kb(market.knowledge_dir()).chunks)}), 201
 
 
 @bp.delete("/ai/kb/documents/<int:did>")
@@ -78,7 +78,7 @@ def kb_add():
 def kb_delete(did):
     block_in_demo("Editing the knowledge base")
     db.execute("DELETE FROM kb_documents WHERE id = ?", (did,))
-    rag.get_kb(current_app.config["KNOWLEDGE_DIR"], refresh=True)
+    rag.get_kb(market.knowledge_dir(), refresh=True)
     audit("delete", "kb_document", did)
     return jsonify({"ok": True})
 

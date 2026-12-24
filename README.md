@@ -1,7 +1,7 @@
 # AI Hospital Management System — UAE Edition
 
-An AI-powered hospital management system for clinics and hospitals in Dubai and
-the wider UAE. It runs on **Flask** with **PostgreSQL** (production) or
+An AI-powered hospital management system for clinics and hospitals in the
+**UAE and India** (switch with `HMS_MARKET=AE` or `HMS_MARKET=IN`). It runs on **Flask** with **PostgreSQL** (production) or
 **SQLite** (development), needs **no external AI API keys**, works in
 **English and Arabic**, and lets patients book on **WhatsApp**.
 
@@ -46,6 +46,19 @@ fictional demo data. Demo logins (change these before any real use):
 
 Copy `.env.example` to `.env` to configure the facility, database, WhatsApp
 and security settings.
+
+## UAE or India
+
+| | `HMS_MARKET=AE` (default) | `HMS_MARKET=IN` |
+|---|---|---|
+| Money & tax | AED, VAT | ₹ INR, GST (CGST/SGST, ₹5,000 room-rent rule, 5%/0% medicines) |
+| Patient ID | Emirates ID | ABHA number/address; Aadhaar checked but only last 4 digits stored |
+| Languages | English, Arabic | English, Hindi (+ Hinglish), Arabic for Gulf patients |
+| Emergency | 998 | 108 / 112 |
+| Insurance | eClaimLink-style checks | PM-JAY, CGHS, TPA cashless pre-authorisation |
+
+Live demos: UAE https://hms-ai-demo.onrender.com · India https://hms-ai-india.onrender.com
+Details: [docs/INDIA_MARKET_READINESS.md](docs/INDIA_MARKET_READINESS.md), [docs/UAE_MARKET_READINESS.md](docs/UAE_MARKET_READINESS.md).
 
 ## Put a public demo online (free)
 

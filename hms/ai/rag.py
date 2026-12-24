@@ -19,6 +19,11 @@ it its this that these those i you he she we they me my your our their what whic
 why can could should would will shall may might must have has had not no yes please tell about any some
 there here also just than too very hi hello dear want need know
 """.split())
+HI_STOPWORDS = set("""
+है हैं था थी का की के में से को और क्या कब कहां कहाँ मुझे आप यह ये हम पर तक भी एक कितना कितनी कितने कैसे बताइए बताओ
+kya hai hain tha ka ki ke mein me se ko aur kab kahan mujhe aap ye hum par tak bhi kitna kitni kitne kaise batao bataiye
+chahiye hota hoti hote karna karni
+""".split())
 AR_STOPWORDS = set("في من على الى إلى عن مع هل ما ماذا كيف متى أين اين هذا هذه ذلك التي الذي هو هي انا أنا نحن هم لكم لي او أو و".split())
 
 SYNONYMS = {
@@ -38,6 +43,14 @@ SYNONYMS = {
     "تأمين": "insurance", "التأمين": "insurance", "سعر": "price", "تكلفة": "price", "رسوم": "price",
     "موقف": "parking", "مواقف": "parking", "عنوان": "address", "موقع": "address", "طبيب": "doctor",
     "دكتور": "doctor", "تقارير": "records", "ملف": "records", "دفع": "payment",
+    # Hindi / Hinglish -> concept bridge
+    "समय": "hours", "टाइम": "hours", "baje": "hours", "samay": "hours", "khulta": "hours", "खुलता": "hours",
+    "बीमा": "insurance", "bima": "insurance", "कैशलेस": "insurance", "cashless": "insurance",
+    "फीस": "price", "खर्च": "price", "kharcha": "price", "paisa": "price", "rupaye": "price", "रुपये": "price",
+    "पार्किंग": "parking", "पता": "address", "kahan": "address",
+    "मुलाकात": "visiting", "mulakat": "visiting", "milne": "visiting", "मिलने": "visiting",
+    "रिपोर्ट": "records", "जांच": "records", "डॉक्टर": "doctor",
+    "आयुष्मान": "ayushman", "आभा": "abha",
 }
 
 
@@ -58,12 +71,13 @@ def _stem(tok):
     return tok
 
 
-_AR_STOP = {_norm_ar(w) for w in AR_STOPWORDS}
+_AR_STOP = {_norm_ar(w) for w in AR_STOPWORDS} | HI_STOPWORDS
 
 
 def tokenize(text):
     text = _norm_ar((text or "").lower())
-    toks = re.findall(r"[a-z0-9]+|[ء-ي٠-٩]+", text)  # Arabic letters only, no ؟ ، ؛
+    # Latin, Arabic letters (no ؟ ، ؛) and Devanagari (no danda ।)
+    toks = re.findall(r"[a-z0-9]+|[\u0621-\u064A\u0660-\u0669]+|[\u0900-\u0963\u0966-\u097F]+", text)
     out = []
     for t in toks:
         if t in STOPWORDS or t in _AR_STOP:
@@ -153,7 +167,7 @@ def get_kb(knowledge_dir, refresh=False):
 
 def _sentences(text):
     text = re.sub(r"^\s*[-*]\s+", "", text, flags=re.M)
-    parts = re.split(r"(?<=[.!?؟])\s+|\n+", text)
+    parts = re.split(r"(?<=[.!?؟।])\s+|\n+", text)
     return [s.strip() for s in parts if len(s.strip()) > 3]
 
 
@@ -165,8 +179,9 @@ def answer(question, knowledge_dir, k=3, max_sentences=3):
     qset = set(tokenize(question))
     best = []
     for rank, h in enumerate(hits):
+        title_toks = set(tokenize(h["title"]))  # the section heading says what every sentence is about
         for s in _sentences(h["text"]):
-            overlap = len(qset & set(tokenize(s)))
+            overlap = len(qset & (set(tokenize(s)) | title_toks))
             if overlap:
                 best.append((overlap + h["score"] / 10 - rank * 0.5, s, h))
     best.sort(key=lambda x: -x[0])

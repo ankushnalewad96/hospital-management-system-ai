@@ -99,12 +99,25 @@ PATIENTS = [
 ]
 
 
+HINDI_DEPARTMENT_NAMES = {
+    "EM": "इमरजेंसी", "IM": "जनरल मेडिसिन", "CARD": "हृदय रोग (कार्डियोलॉजी)", "PED": "बाल रोग",
+    "OBG": "स्त्री एवं प्रसूति रोग", "ORTH": "हड्डी रोग (ऑर्थोपेडिक्स)", "DERM": "त्वचा रोग", "ENT": "नाक, कान, गला (ENT)",
+    "OPH": "नेत्र रोग", "NEURO": "न्यूरोलॉजी", "GI": "पेट रोग (गैस्ट्रो)", "PSY": "मनोरोग", "DENT": "दंत चिकित्सा",
+    "URO": "मूत्र रोग (यूरोलॉजी)", "GS": "जनरल सर्जरी",
+}
+
+
 def seed_if_empty():
     if db.query("SELECT COUNT(*) AS n FROM departments", one=True)["n"]:
         return False
+    from . import market
+    if market.current().code == "IN":
+        from .seed_in import seed_india
+        return seed_india()
     dept_ids = {}
     for code, en, ar in DEPARTMENTS:
-        dept_ids[code] = db.insert("departments", {"code": code, "name_en": en, "name_ar": ar}, commit=False)
+        dept_ids[code] = db.insert("departments", {"code": code, "name_en": en, "name_ar": ar,
+                                                   "name_hi": HINDI_DEPARTMENT_NAMES.get(code)}, commit=False)
 
     lic_exp = (date.today() + timedelta(days=400)).isoformat()
     doctor_ids = []

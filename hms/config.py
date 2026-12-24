@@ -20,23 +20,26 @@ class Config:
     # Database: HMS_DATABASE_URL=postgresql://... for production; SQLite file otherwise
     DATABASE_URL = os.environ.get("HMS_DATABASE_URL", "")
     DATABASE = os.environ.get("HMS_DATABASE", str(BASE_DIR / "instance" / "hms.sqlite3"))
-    KNOWLEDGE_DIR = os.environ.get("HMS_KNOWLEDGE_DIR", str(BASE_DIR / "knowledge"))
+    KNOWLEDGE_DIR = os.environ.get("HMS_KNOWLEDGE_DIR")  # default comes from the market profile
     BACKUP_DIR = os.environ.get("HMS_BACKUP_DIR", str(BASE_DIR / "instance" / "backups"))
     BACKUP_KEY = os.environ.get("HMS_BACKUP_KEY", "")          # Fernet key; see `flask --app run backup-key`
     BACKUP_RETENTION_DAYS = int(os.environ.get("HMS_BACKUP_RETENTION_DAYS", 35))
 
-    # Facility / market settings
-    FACILITY_NAME = os.environ.get("HMS_FACILITY_NAME", "Al Noor Smart Hospital")
-    FACILITY_LICENSE_NO = os.environ.get("HMS_FACILITY_LICENSE_NO", "DHA-F-0000000")
-    REGULATOR = os.environ.get("HMS_REGULATOR", "DHA")  # DHA | DOH | MOHAP
-    EMIRATE = os.environ.get("HMS_EMIRATE", "Dubai")
-    TIMEZONE = os.environ.get("HMS_TIMEZONE", "Asia/Dubai")
-    CURRENCY = "AED"
-    TRN = os.environ.get("HMS_TRN", "100000000000003")  # UAE VAT Tax Registration Number
-    DEFAULT_LANGUAGE = os.environ.get("HMS_DEFAULT_LANGUAGE", "en")  # en | ar
-    EMERGENCY_NUMBER = "998"  # UAE ambulance
+    # Market: AE (UAE) or IN (India). Settings left empty below are filled from hms/market.py.
+    MARKET = os.environ.get("HMS_MARKET", "AE").upper()
 
-    CLINIC_DAYS = [0, 1, 2, 3, 4, 5]
+    # Facility settings
+    FACILITY_NAME = os.environ.get("HMS_FACILITY_NAME")
+    FACILITY_LICENSE_NO = os.environ.get("HMS_FACILITY_LICENSE_NO", "DHA-F-0000000")
+    REGULATOR = os.environ.get("HMS_REGULATOR")
+    EMIRATE = os.environ.get("HMS_EMIRATE", "Dubai")
+    TIMEZONE = os.environ.get("HMS_TIMEZONE")
+    CURRENCY = None
+    TRN = os.environ.get("HMS_TRN", "100000000000003")  # UAE VAT Tax Registration Number
+    GSTIN = os.environ.get("HMS_GSTIN", "27AAAAA0000A1Z5")  # India GST registration (demo value)
+    DEFAULT_LANGUAGE = os.environ.get("HMS_DEFAULT_LANGUAGE")
+
+    CLINIC_DAYS = None
     CLINIC_OPEN_HOUR = int(os.environ.get("HMS_CLINIC_OPEN_HOUR", 8))
     CLINIC_CLOSE_HOUR = int(os.environ.get("HMS_CLINIC_CLOSE_HOUR", 20))
     SLOT_MINUTES = int(os.environ.get("HMS_SLOT_MINUTES", 20))
@@ -71,10 +74,14 @@ class Config:
     WHATSAPP_REMINDER_TEMPLATE = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE", "appointment_reminder")
     WHATSAPP_REMINDER_TEMPLATE_LANG_EN = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE_LANG_EN", "en")
     WHATSAPP_REMINDER_TEMPLATE_LANG_AR = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE_LANG_AR", "ar")
+    WHATSAPP_REMINDER_TEMPLATE_LANG_HI = os.environ.get("HMS_WHATSAPP_REMINDER_TEMPLATE_LANG_HI", "hi")
 
 
 class TestConfig(Config):
     TESTING = True
+    MARKET = "AE"
+    FACILITY_NAME = None
+    KNOWLEDGE_DIR = None
     ENV = "testing"
     DATABASE_URL = os.environ.get("HMS_TEST_DATABASE_URL", "")
     DATABASE = ":memory:"

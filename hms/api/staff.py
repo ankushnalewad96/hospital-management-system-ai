@@ -2,9 +2,8 @@ from datetime import date, datetime, timedelta
 
 from flask import Blueprint, jsonify, request
 
-from .. import db
+from .. import db, market
 from ..auth import ApiError, audit, roles_required
-from ..uae import normalize_uae_phone
 from ..utils import body, filter_value, get_or_404, pick, require
 
 bp = Blueprint("staff", __name__, url_prefix="/api")
@@ -40,7 +39,7 @@ def _validate_staff(d, partial=False):
     if "role" in data and data["role"] not in ("doctor", "nurse", "receptionist", "pharmacist", "billing", "admin", "technician"):
         raise ApiError("Invalid role", 422)
     if data.get("phone"):
-        data["phone"] = normalize_uae_phone(data["phone"]) or data["phone"]
+        data["phone"] = market.current().normalize_phone(data["phone"]) or data["phone"]
     for h in ("shift_start", "shift_end"):
         if h in data and not (0 <= int(data[h]) <= 24):
             raise ApiError(f"{h} must be 0-24", 422)

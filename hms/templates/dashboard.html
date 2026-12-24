@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-{% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.</div>{% endif %}
+{% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · {% if market.code == "IN" %}यह डेमो है, इसमें काल्पनिक डेटा है। असली मरीज़ों की जानकारी न डालें।{% else %}نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.{% endif %}</div>{% endif %}
 <header>
   <h1>{{ facility }} · <span data-i18n="console">Hospital Console</span></h1>
   <span class="who" id="who"></span>
@@ -27,7 +27,7 @@
     {% if demo %}<div class="muted demo-logins">
       <b>Demo logins</b> (try different roles):<br>
       <code>admin</code> / <code>Admin@12345</code><br>
-      <code>dr.ahmed</code>, <code>nurse.fatima</code>, <code>reception</code>, <code>pharmacy</code>, <code>billing</code> / <code>Demo@12345</code><br>
+      {% for u in demo_users %}<code>{{ u }}</code>{% if not loop.last %}, {% endif %}{% endfor %} / <code>Demo@12345</code><br>
       Patient chat: <a href="/chat">/chat</a>
     </div>{% endif %}
   </form>
@@ -45,7 +45,7 @@ const T = {
        apptsToday: "Appointments today", patientsN: "Patients", admitted: "Admitted", revenue: "Revenue today", outstanding: "Outstanding",
        aiBookings: "AI bookings today", noShow: "High no-show risk (call to confirm)", lowStock: "Low stock", licences: "Licences expiring ≤60 days",
        bedsTitle: "Bed status", search: "Search", register: "Register patient", first: "First name", last: "Last name", eid: "Emirates ID",
-       phone: "UAE mobile", dob: "Date of birth", gender: "Gender", symptoms: "Symptoms / reason", findSlots: "AI: find best slots",
+       phone: "Mobile", dob: "Date of birth", gender: "Gender", symptoms: "Symptoms / reason", findSlots: "AI: find best slots",
        book: "Book", patientId: "Patient ID", date: "Date", occupancy: "Occupancy", forecast: "Forecast 24h", reorder: "AI reorder forecast",
        invoices: "Invoices", claimCheck: "Claim check", none: "Nothing here",
        whatsapp: "WhatsApp", account: "Account", needsHuman: "Needs staff", reply: "Reply", resolve: "Hand back to AI",
@@ -66,14 +66,30 @@ const T = {
        mfa: "التحقق بخطوتين", mfaOn: "التحقق بخطوتين مفعّل", mfaSetup: "تفعيل التحقق بخطوتين", mfaKey: "أضف هذا المفتاح إلى تطبيق المصادقة ثم أدخل الرمز المكون من 6 أرقام:",
        enable: "تفعيل", saved: "تم الحفظ", actionRequired: "قبل المتابعة:", password_change_required: "غيّر كلمة المرور المؤقتة",
        password_expired: "انتهت صلاحية كلمة المرور", mfa_setup_required: "دورك يتطلب التحقق بخطوتين"},
+  hi: {console: "अस्पताल कंसोल", openChat: "AI रिसेप्शनिस्ट", logout: "लॉग आउट", signIn: "साइन इन",
+       overview: "सारांश", patients: "मरीज़", appointments: "अपॉइंटमेंट", beds: "बेड", pharmacy: "फार्मेसी", billing: "बिलिंग",
+       apptsToday: "आज की अपॉइंटमेंट", patientsN: "मरीज़", admitted: "भर्ती", revenue: "आज की आय", outstanding: "बकाया",
+       aiBookings: "आज AI द्वारा बुकिंग", noShow: "न आने का ज़्यादा जोखिम (कॉल करके पुष्टि करें)", lowStock: "कम स्टॉक", licences: "60 दिन में खत्म होने वाले लाइसेंस",
+       bedsTitle: "बेड की स्थिति", search: "खोजें", register: "मरीज़ रजिस्टर करें", first: "पहला नाम", last: "उपनाम",
+       phone: "मोबाइल नंबर", dob: "जन्म तिथि", gender: "लिंग", symptoms: "लक्षण / कारण", findSlots: "AI: सबसे अच्छा समय खोजें",
+       book: "बुक करें", patientId: "मरीज़ ID", date: "तारीख", occupancy: "बेड भरे हुए", forecast: "24 घंटे का अनुमान", reorder: "AI री-ऑर्डर अनुमान",
+       invoices: "बिल", claimCheck: "क्लेम जांच", none: "कुछ नहीं",
+       whatsapp: "WhatsApp", account: "खाता", needsHuman: "स्टाफ की ज़रूरत", reply: "जवाब दें", resolve: "AI को वापस दें",
+       sendReminders: "कल के रिमाइंडर भेजें", changePw: "पासवर्ड बदलें", currentPw: "मौजूदा पासवर्ड", newPw: "नया पासवर्ड",
+       mfa: "टू-स्टेप लॉगिन", mfaOn: "टू-स्टेप लॉगिन चालू है", mfaSetup: "टू-स्टेप लॉगिन सेट करें", mfaKey: "यह कुंजी Google या Microsoft Authenticator में जोड़ें, फिर 6 अंकों का कोड डालें:",
+       enable: "चालू करें", saved: "सेव हो गया", actionRequired: "आगे बढ़ने से पहले:", password_change_required: "अपना अस्थायी पासवर्ड बदलें",
+       password_expired: "आपका पासवर्ड पुराना हो गया है, नया चुनें", mfa_setup_required: "आपकी भूमिका के लिए टू-स्टेप लॉगिन ज़रूरी है"},
 };
-let lang = localStorage.getItem("hms_lang") || "en";
+const MARKET = {{ market | tojson }};
+let lang = localStorage.getItem("hms_lang");
+if (!MARKET.languages.includes(lang)) lang = MARKET.languages[0];
 let token = sessionStorage.getItem("hms_token");
 let me = null;
-const t = k => T[lang][k] || k;
+const t = k => k === "eid" ? (MARKET.id_label[lang] || MARKET.id_label.en) : (T[lang] && T[lang][k]) || T.en[k] || k;
+const locale = () => lang === "en" ? MARKET.locale : lang === "ar" ? "ar-" + MARKET.code : "hi-IN";
 const h = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const localTime = s => s ? new Date(s.replace(" ", "T") + "Z").toLocaleString(lang === "ar" ? "ar-AE" : "en-AE", {dateStyle: "medium", timeStyle: "short"}) : "";
-const aed = n => (lang === "ar" ? "" : "AED ") + Number(n || 0).toLocaleString(lang === "ar" ? "ar-AE" : "en-AE", {minimumFractionDigits: 2}) + (lang === "ar" ? " د.إ" : "");
+const localTime = s => s ? new Date(s.replace(" ", "T") + "Z").toLocaleString(locale(), {dateStyle: "medium", timeStyle: "short"}) : "";
+const aed = n => new Intl.NumberFormat(locale(), {style: "currency", currency: MARKET.currency, minimumFractionDigits: 2}).format(Number(n || 0));
 
 async function api(path, opts = {}) {
   const res = await fetch(path, {...opts, headers: {"Content-Type": "application/json", Authorization: "Bearer " + token}});
@@ -87,7 +103,9 @@ function applyLang() {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
-  document.getElementById("lang").textContent = lang === "ar" ? "English" : "العربية";
+  const NAMES = {en: "English", ar: "العربية", hi: "हिन्दी"};
+  const next = MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length];
+  document.getElementById("lang").textContent = NAMES[next];
 }
 
 const TABS = {
@@ -139,11 +157,11 @@ const views = {
     v.innerHTML = `<div class="card"><div class="row"><input id="q" placeholder="${t("search")}: name, MRN, Emirates ID, phone"><button id="qb">${t("search")}</button></div><div id="plist" class="section"></div></div>
       <div class="card section"><h3>${t("register")}</h3><form id="pf" class="row">
       <div><label>${t("first")}</label><input name="first_name" required></div><div><label>${t("last")}</label><input name="last_name" required></div>
-      <div><label>${t("eid")}</label><input name="emirates_id" placeholder="784-YYYY-NNNNNNN-C"></div><div><label>${t("phone")}</label><input name="phone" placeholder="05X XXX XXXX"></div>
+      <div><label>${t("eid")}</label><input name="${MARKET.id_field}" placeholder="${MARKET.code === "IN" ? "XX-XXXX-XXXX-XXXX" : "784-YYYY-NNNNNNN-C"}"></div><div><label>${t("phone")}</label><input name="phone" placeholder="${MARKET.phone_hint}"></div>
       <div><label>${t("dob")}</label><input name="dob" type="date"></div><div><label>${t("gender")}</label><select name="gender"><option value="M">M</option><option value="F">F</option></select></div>
       <button>${t("register")}</button></form><div id="pmsg"></div></div>`;
     const load = async () => { const rows = await api("/api/patients?q=" + encodeURIComponent(document.getElementById("q").value));
-      document.getElementById("plist").innerHTML = table(rows, [["ID", "id"], ["MRN", "mrn"], ["Name", r => h(r.first_name + " " + r.last_name)], [t("eid"), "emirates_id"], [t("phone"), "phone"], ["Allergies", "allergies"]]); };
+      document.getElementById("plist").innerHTML = table(rows, [["ID", "id"], ["MRN", "mrn"], ["Name", r => h(r.first_name + " " + r.last_name)], [t("eid"), MARKET.id_field], [t("phone"), "phone"], ["Allergies", "allergies"]]); };
     document.getElementById("qb").onclick = load; load();
     document.getElementById("pf").onsubmit = async e => { e.preventDefault();
       const data = Object.fromEntries(new FormData(e.target)); Object.keys(data).forEach(k => !data[k] && delete data[k]);
@@ -300,7 +318,7 @@ document.getElementById("loginForm").onsubmit = async e => {
   token = data.token; sessionStorage.setItem("hms_token", token); start();
 };
 document.getElementById("logout").onclick = logout;
-document.getElementById("lang").onclick = () => { lang = lang === "en" ? "ar" : "en"; localStorage.setItem("hms_lang", lang); applyLang(); if (me) { renderTabs(); render(); } };
+document.getElementById("lang").onclick = () => { lang = MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length]; localStorage.setItem("hms_lang", lang); applyLang(); if (me) { renderTabs(); render(); } };
 applyLang();
 if (token) start();
 </script>

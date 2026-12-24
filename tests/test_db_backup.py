@@ -23,7 +23,7 @@ def test_postgres_translation():
 def test_migrations_recorded_and_idempotent(app):
     with app.app_context():
         versions = [r["version"] for r in db.query("SELECT version FROM schema_migrations ORDER BY version")]
-        assert versions == [1, 2, 3]
+        assert versions == list(range(1, db.latest_version() + 1))
         assert db.migrate() == []
 
 
@@ -39,10 +39,12 @@ def test_upgrades_existing_v1_database(tmp_path):
     conn.close()
     app = create_app(TestConfig, DATABASE=str(path), SEED_DEMO_DATA=False)
     with app.app_context():
-        assert db.schema_version() == 3
+        assert db.schema_version() == db.latest_version()
         assert db.query("SELECT code FROM departments", one=True)["code"] == "IM"  # data kept
         cols = [r["name"] for r in db.query("PRAGMA table_info(users)")]
         assert "mfa_enabled" in cols and "locked_until" in cols
+        pcols = [r["name"] for r in db.query("PRAGMA table_info(patients)")]
+        assert "abha_number" in pcols and "aadhaar_last4" in pcols
 
 
 @pytest.fixture
@@ -60,7 +62,7 @@ def test_encrypted_backup_verify_restore(file_app, tmp_path):
     assert res["encrypted"] and res["file"].endswith(".sqlite3.enc")
     assert b"Mohammed" not in data and b"SQLite format" not in data  # nothing readable without the key
     v = backup.verify_backup(res["file"], cfg["BACKUP_KEY"])
-    assert v["ok"] and v["schema_version"] == 3 and v["rows"]["patients"] == 5
+    assert v["ok"] and v["schema_version"] == db.latest_version() and v["rows"]["patients"] == 5
     with pytest.raises(RuntimeError, match="Wrong backup key"):
         backup.verify_backup(res["file"], backup.new_key())
     target = tmp_path / "restored.sqlite3"

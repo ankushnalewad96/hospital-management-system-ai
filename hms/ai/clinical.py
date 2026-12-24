@@ -38,12 +38,26 @@ ICD10_HINTS = [
 ]
 
 
-def suggest_icd10(text, limit=5):
+# India uses WHO ICD-10; translate the few US ICD-10-CM-only codes above.
+CM_TO_WHO = {"J03.90": ("J03.9", "Acute tonsillitis, unspecified"), "J45.909": ("J45.9", "Asthma, unspecified"),
+             "M54.50": ("M54.5", "Low back pain"), "G43.909": ("G43.9", "Migraine, unspecified"),
+             "R51.9": ("R51", "Headache"), "H66.90": ("H66.9", "Otitis media, unspecified"),
+             "F32.A": ("F32.9", "Depressive episode, unspecified"),
+             "Z34.90": ("Z34.9", "Supervision of normal pregnancy, unspecified"),
+             "S93.409A": ("S93.4", "Sprain and strain of ankle"),
+             "Z00.00": ("Z00.0", "General medical examination")}
+
+
+def suggest_icd10(text, limit=5, system=None):
+    from .. import market
+    who = (system or market.current().icd_system).startswith("ICD-10 (WHO)")
     t = (text or "").lower()
     out, seen = [], set()
     for keywords, code, desc in ICD10_HINTS:
         for kw in keywords:
             if re.search(r"(?<![a-z])" + re.escape(kw) + r"(?![a-z])", t):
+                if who and code in CM_TO_WHO:
+                    code, desc = CM_TO_WHO[code]
                 if code not in seen:
                     out.append({"code": code, "description": desc, "matched": kw})
                     seen.add(code)
@@ -102,29 +116,42 @@ def check_prescription(generics, allergies="", current_meds=()):
 
 
 # ---------------------------------------------------------------- Claims
-def precheck_claim(invoice, patient, insurer, items):
-    """Validate an insurance claim before submission (eClaimLink-style rejections
-    are expensive; catch the common ones up-front)."""
+def precheck_claim(invoice, patient, insurer, items, market_code=None):
+    """Validate an insurance claim before submission. UAE: eClaimLink-style rules.
+    India: cashless / reimbursement rules for TPAs, PM-JAY and NHCX."""
+    from .. import market
+    m = market.get(market_code) if market_code else market.current()
     issues = []
     if not insurer:
         return {"ready": False, "issues": [{"field": "insurer", "message": "No insurer on invoice (self-pay)"}]}
-    if not patient.get("emirates_id"):
-        issues.append({"field": "emirates_id", "message": "Emirates ID required for claim submission"})
-    if not patient.get("insurance_member_id"):
-        issues.append({"field": "insurance_member_id", "message": "Insurance member/card number missing"})
+    scheme = (insurer.get("name") or "").lower()
+    if m.code == "AE":
+        if not patient.get("emirates_id"):
+            issues.append({"field": "emirates_id", "message": "Emirates ID required for claim submission"})
+    else:
+        if "pm-jay" in scheme or "ayushman" in scheme:
+            if not patient.get("pmjay_id") and not patient.get("abha_number"):
+                issues.append({"field": "pmjay_id", "message": "PM-JAY beneficiary ID (or ABHA number) required"})
+        elif not patient.get("abha_number"):
+            issues.append({"field": "abha_number", "severity": "warning",
+                           "message": "No ABHA number: claims through NHCX work best with ABHA linked"})
+    if not patient.get("insurance_member_id") and not patient.get("pmjay_id"):
+        issues.append({"field": "insurance_member_id", "message": "Insurance policy / member number missing"})
     exp = patient.get("insurance_expiry")
     if exp and exp < datetime.now().date().isoformat():
         issues.append({"field": "insurance_expiry", "message": f"Insurance policy expired on {exp}"})
     if not invoice.get("icd10_codes"):
-        issues.append({"field": "icd10_codes", "message": "At least one ICD-10-CM diagnosis code required"})
+        issues.append({"field": "icd10_codes", "message": f"At least one {m.icd_system} diagnosis code required"})
     if not items:
         issues.append({"field": "items", "message": "Claim has no activities"})
     for it in items:
         if it["item_type"] == "service" and not it.get("code"):
-            issues.append({"field": "items", "message": f"Missing CPT/service code for '{it['description']}'"})
-    if insurer and invoice["total"] > (insurer.get("requires_preauth_over") or 1e12):
+            issues.append({"field": "items", "message": f"Missing service code for '{it['description']}'"})
+    limit = insurer.get("requires_preauth_over")
+    if limit is not None and invoice["total"] > limit:
+        word = "pre-authorisation (cashless approval)" if m.code == "IN" else "prior authorisation"
         issues.append({"field": "prior_authorization", "severity": "warning",
-                       "message": f"Total exceeds AED {insurer['requires_preauth_over']:.0f}; prior authorisation likely required"})
+                       "message": f"Total exceeds {m.currency} {limit:,.0f}; {word} likely required"})
     blocking = [i for i in issues if i.get("severity") != "warning"]
     return {"ready": not blocking, "issues": issues}
 

@@ -8,7 +8,9 @@ from . import db
 from .auth import ApiError
 from .config import Config
 
-__version__ = "1.1.0"
+__version__ = "1.2.0"
+DEMO_USERS = {"AE": ["dr.ahmed", "nurse.fatima", "reception", "pharmacy", "billing"],
+              "IN": ["dr.sharma", "nurse.anjali", "reception", "pharmacy", "billing"]}
 log = logging.getLogger(__name__)
 
 
@@ -16,8 +18,10 @@ def create_app(config_object=None, **overrides):
     app = Flask(__name__, instance_relative_config=True)
     app.config.from_object(config_object or Config)
     app.config.update(overrides)
-    app.json.ensure_ascii = False  # keep Arabic readable in JSON
+    app.json.ensure_ascii = False  # keep Arabic/Hindi readable in JSON
     app.json.sort_keys = False
+    from . import market
+    mkt = market.apply_defaults(app.config)
 
     from .cli import production_problems, register as register_cli
     if app.config["ENV"] == "production":
@@ -62,18 +66,26 @@ def create_app(config_object=None, **overrides):
             resp.headers.setdefault("Cache-Control", "no-store")
         return resp
 
+    def page_context():
+        return {"facility": app.config["FACILITY_NAME"], "demo": app.config["DEMO_MODE"], "market": {
+            "code": mkt.code, "currency": mkt.currency, "locale": mkt.locale, "languages": list(mkt.languages),
+            "id_field": mkt.id_field, "id_label": mkt.id_label, "tax_name": mkt.tax_name,
+            "emergency": mkt.emergency, "phone_hint": "05X XXX XXXX" if mkt.code == "AE" else "98XXX XXXXX"},
+            "demo_users": DEMO_USERS.get(mkt.code, DEMO_USERS["AE"])}
+
     @app.get("/")
     def index():
-        return render_template("dashboard.html", facility=app.config["FACILITY_NAME"], demo=app.config["DEMO_MODE"])
+        return render_template("dashboard.html", **page_context())
 
     @app.get("/chat")
     def chat():
-        return render_template("chat.html", facility=app.config["FACILITY_NAME"], demo=app.config["DEMO_MODE"])
+        return render_template("chat.html", **page_context())
 
     @app.get("/api/health")
     def health():
         return jsonify({"status": "ok", "version": __version__, "facility": app.config["FACILITY_NAME"],
-                        "regulator": app.config["REGULATOR"], "database": db.dialect().name,
+                        "regulator": app.config["REGULATOR"], "market": mkt.code, "currency": mkt.currency,
+                        "database": db.dialect().name,
                         "demo_mode": app.config["DEMO_MODE"]})
 
     with app.app_context():

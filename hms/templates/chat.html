@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-{% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.</div>{% endif %}
+{% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · {% if market.code == "IN" %}यह डेमो है, इसमें काल्पनिक डेटा है। असली मरीज़ों की जानकारी न डालें।{% else %}نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.{% endif %}</div>{% endif %}
 <header>
   <h1>{{ facility }} · <span data-i18n="assistant">Virtual Receptionist</span></h1>
   <button id="lang">العربية</button>
@@ -22,15 +22,24 @@
   <div class="disclaimer" data-i18n="disclaimer">In an emergency call 998. This assistant does not give medical diagnoses.</div>
 </div>
 <script>
+const MARKET = {{ market | tojson }};
 const I18N = {
   en: {assistant: "Virtual Receptionist", send: "Send", placeholder: "Type your message…",
-       disclaimer: "In an emergency call 998. This assistant does not give medical diagnoses.",
-       quick: ["Book an appointment", "My appointments", "Cancel my appointment", "Visiting hours", "Do you accept insurance?", "Parking"]},
+       disclaimer: "In an emergency " + MARKET.emergency.en + ". This assistant does not give medical diagnoses.",
+       quick: MARKET.code === "IN"
+         ? ["Book an appointment", "My appointments", "OPD timings", "Do you accept Ayushman Bharat?", "Cashless insurance", "Consultation fee"]
+         : ["Book an appointment", "My appointments", "Cancel my appointment", "Visiting hours", "Do you accept insurance?", "Parking"]},
   ar: {assistant: "موظف الاستقبال الافتراضي", send: "إرسال", placeholder: "اكتب رسالتك…",
-       disclaimer: "في حالات الطوارئ اتصل بالرقم 998. هذا المساعد لا يقدم تشخيصاً طبياً.",
-       quick: ["أريد حجز موعد", "مواعيدي", "إلغاء موعد", "مواعيد الزيارة", "هل تقبلون التأمين؟", "مواقف السيارات"]},
+       disclaimer: "في حالات الطوارئ " + (MARKET.emergency.ar || MARKET.emergency.en) + ". هذا المساعد لا يقدم تشخيصاً طبياً.",
+       quick: MARKET.code === "IN"
+         ? ["أريد حجز موعد", "مواعيدي", "مكتب المرضى الدوليين", "تأشيرة العلاج", "ساعات العمل", "مترجم عربي"]
+         : ["أريد حجز موعد", "مواعيدي", "إلغاء موعد", "مواعيد الزيارة", "هل تقبلون التأمين؟", "مواقف السيارات"]},
+  hi: {assistant: "वर्चुअल रिसेप्शनिस्ट", send: "भेजें", placeholder: "अपना संदेश लिखें…",
+       disclaimer: "आपात स्थिति में " + (MARKET.emergency.hi || MARKET.emergency.en) + "। यह सहायक निदान नहीं करता।",
+       quick: ["अपॉइंटमेंट बुक करना है", "मेरी अपॉइंटमेंट", "ओपीडी का समय", "आयुष्मान कार्ड चलता है?", "मुलाकात का समय", "फीस कितनी है?"]},
 };
-let lang = "en";
+const NAMES = {en: "English", ar: "العربية", hi: "हिन्दी"};
+let lang = MARKET.languages[0];
 let sessionId = sessionStorage.getItem("hms_chat") || null;
 const msgs = document.getElementById("msgs");
 
@@ -40,7 +49,7 @@ function applyLang() {
   document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
   document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t[el.dataset.i18n]);
   document.getElementById("input").placeholder = t.placeholder;
-  document.getElementById("lang").textContent = lang === "ar" ? "English" : "العربية";
+  document.getElementById("lang").textContent = NAMES[MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length]];
   const q = document.getElementById("quick"); q.innerHTML = "";
   t.quick.forEach(label => { const b = document.createElement("button"); b.type = "button"; b.textContent = label; b.onclick = () => send(label); q.appendChild(b); });
 }
@@ -71,9 +80,9 @@ async function send(text) {
 }
 
 document.getElementById("form").onsubmit = e => { e.preventDefault(); const i = document.getElementById("input"); send(i.value); i.value = ""; };
-document.getElementById("lang").onclick = () => { lang = lang === "en" ? "ar" : "en"; applyLang(); };
+document.getElementById("lang").onclick = () => { lang = MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length]; applyLang(); };
 applyLang();
-send(lang === "ar" ? "مرحبا" : "Hello");
+send({ar: "مرحبا", hi: "नमस्ते"}[lang] || "Hello");
 </script>
 </body>
 </html>

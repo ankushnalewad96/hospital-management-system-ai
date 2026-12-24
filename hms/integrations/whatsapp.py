@@ -24,7 +24,9 @@ from .. import db
 from ..ai.receptionist import Receptionist, detect_intent
 from ..ai.triage import triage
 from ..auth import FRONT_DESK, ApiError, audit, roles_required
-from ..uae import is_arabic, normalize_uae_phone
+from .. import market
+from ..india import is_devanagari
+from ..uae import is_arabic
 from ..utils import body, require
 
 log = logging.getLogger(__name__)
@@ -39,8 +41,8 @@ MAX_ROW_TITLE = 24
 MAX_ROW_DESC = 72
 SERVICE_WINDOW = timedelta(hours=24)
 
-OPT_OUT = {"stop", "unsubscribe", "ايقاف", "إيقاف", "الغاء الاشتراك"}
-OPT_IN = {"start", "subscribe", "اشتراك"}
+OPT_OUT = {"stop", "unsubscribe", "ايقاف", "إيقاف", "الغاء الاشتراك", "बंद करें", "बंद"}
+OPT_IN = {"start", "subscribe", "اشتراك", "शुरू करें"}
 
 MENU = {
     "en": [("menu:book", "Book appointment", "I want to book an appointment"),
@@ -49,10 +51,13 @@ MENU = {
     "ar": [("menu:book", "حجز موعد", "أريد حجز موعد"),
            ("menu:mine", "مواعيدي", "مواعيدي"),
            ("menu:human", "التحدث مع موظف", "أريد التحدث مع موظف")],
+    "hi": [("menu:book", "अपॉइंटमेंट बुक करें", "अपॉइंटमेंट बुक करना है"),
+           ("menu:mine", "मेरी अपॉइंटमेंट", "मेरी अपॉइंटमेंट"),
+           ("menu:human", "स्टाफ से बात करें", "स्टाफ से बात करनी है")],
 }
 MENU_TEXT = {item[0]: item[2] for items in MENU.values() for item in items}
-CHOOSE = {"en": "Choose", "ar": "اختر"}
-MORE = {"en": ("More options", "Show other times"), "ar": ("المزيد", "مواعيد أخرى")}
+CHOOSE = {"en": "Choose", "ar": "اختر", "hi": "चुनें"}
+MORE = {"en": ("More options", "Show other times"), "ar": ("المزيد", "مواعيد أخرى"), "hi": ("और विकल्प", "दूसरे समय देखें")}
 
 
 # ------------------------------------------------------------------ helpers
@@ -173,7 +178,7 @@ def parse_webhook(payload):
 
 # ------------------------------------------------------------------ conversation handling
 def _set_opt_out(wa_id, value):
-    phone = normalize_uae_phone(to_e164(wa_id)) or to_e164(wa_id)
+    phone = market.current().normalize_phone(to_e164(wa_id)) or to_e164(wa_id)
     db.execute("UPDATE patients SET whatsapp_opt_out = ? WHERE phone = ?", (value, phone))
 
 
@@ -202,14 +207,19 @@ def handle_message(msg):
                                     "msg_type": msg.get("type") or "unknown", "body": msg.get("text"), "status": "received"})
     text = (msg.get("text") or "").strip()
     if not text:
-        send_text(wa_id, "Sorry, I can only read text messages. Please type your question. In an emergency call 998.\n"
-                         "عذراً، أستطيع قراءة الرسائل النصية فقط. في حالات الطوارئ اتصل بالرقم 998.")
+        m = market.current()
+        second = "hi" if m.code == "IN" else "ar"
+        notes = {"ar": "عذراً، أستطيع قراءة الرسائل النصية فقط. في حالات الطوارئ {e}.",
+                 "hi": "माफ़ कीजिए, मैं केवल टेक्स्ट संदेश पढ़ सकती हूं। आपात स्थिति में {e}।"}
+        send_text(wa_id, f"Sorry, I can only read text messages. Please type your question. In an emergency "
+                         f"{m.emergency['en']}.\n" + notes[second].format(e=m.text(m.emergency, second)))
         return "unsupported"
 
     lowered = text.lower()
     if lowered in OPT_OUT:
         _set_opt_out(wa_id, 1)
         send_text(wa_id, "تم إيقاف رسائل التذكير. أرسل START لإعادة تفعيلها." if is_arabic(text) else
+                  "अब आपको रिमाइंडर संदेश नहीं भेजे जाएंगे। फिर से शुरू करने के लिए START लिखें।" if is_devanagari(text) else
                   "You will no longer receive reminder messages. Reply START to turn them back on.")
         return "opt_out"
     if lowered in OPT_IN:
@@ -226,7 +236,7 @@ def handle_message(msg):
             # A staff member owns this conversation; the bot stays quiet except for emergencies.
             db.insert("chat_messages", {"session_id": session_id, "sender": "user", "message": text})
             db.execute("UPDATE chat_sessions SET last_user_message_at = datetime('now') WHERE id = ?", (session_id,))
-            tri = triage(text, lang="ar" if is_arabic(text) else "en")
+            tri = triage(text, lang="ar" if is_arabic(text) else "hi" if is_devanagari(text) else "en")
             if tri["emergency"]:
                 send_text(wa_id, Receptionist(session_id, "whatsapp", to_e164(wa_id)).t(
                     "emergency", flags=", ".join(tri["red_flags"]) or tri["label"]))
@@ -358,7 +368,7 @@ def send_reminders(for_date=None):
     sent = failed = 0
     for r in rows:
         when = datetime.fromisoformat(r["start_time"])
-        lang = "ar" if r["preferred_language"] == "ar" else "en"
+        lang = r["preferred_language"] if r["preferred_language"] in ("ar", "hi") else "en"
         ok, _ = send_template(r["phone"], cfg("REMINDER_TEMPLATE"), cfg(f"REMINDER_TEMPLATE_LANG_{lang.upper()}"),
                               [r["first_name"], r["doctor_name"], when.strftime("%a %d %b, %H:%M")], appointment_id=r["id"])
         if ok:

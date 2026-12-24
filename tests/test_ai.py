@@ -71,7 +71,8 @@ def test_ward_suggestion():
 
 def test_rag_answers_from_knowledge(app):
     with app.app_context():
-        kdir = app.config["KNOWLEDGE_DIR"]
+        from hms import market
+        kdir = market.knowledge_dir()
         r = rag.answer("What are the visiting hours?", kdir)
         assert "10:00 AM" in r["answer"] and r["sources"][0]["source"] == "visiting_admissions"
         r = rag.answer("is there parking?", kdir)

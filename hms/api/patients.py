@@ -2,6 +2,7 @@ from flask import Blueprint, g, jsonify, request
 
 from .. import db, services
 from ..ai.clinical import suggest_icd10
+from ..india import mask_aadhaar
 from ..auth import CLINICAL, FRONT_DESK, ApiError, audit, roles_required
 from ..utils import body, get_or_404, paginate
 
@@ -17,8 +18,8 @@ def list_patients():
     if q:
         like = f"%{q}%"
         sql += (" WHERE first_name LIKE ? OR last_name LIKE ? OR full_name_ar LIKE ? OR mrn LIKE ? "
-                "OR emirates_id LIKE ? OR phone LIKE ?")
-        args = [like] * 6
+                "OR emirates_id LIKE ? OR abha_number LIKE ? OR phone LIKE ?")
+        args = [like] * 7
     rows = db.query(sql + " ORDER BY id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
     audit("search", "patient", detail=f"q={q} n={len(rows)}")
     return jsonify(rows)
@@ -35,7 +36,8 @@ def create_patient():
 @bp.get("/lookup")
 @roles_required(*FRONT_DESK, "billing", "pharmacist")
 def lookup():
-    p = services.find_patient(emirates_id=request.args.get("emirates_id"), phone=request.args.get("phone"),
+    p = services.find_patient(emirates_id=request.args.get("emirates_id"), abha_number=request.args.get("abha_number"),
+                              phone=request.args.get("phone"),
                               mrn=request.args.get("mrn"))
     if not p:
         raise ApiError("Patient not found", 404)
@@ -48,6 +50,7 @@ def lookup():
 def get_patient(pid):
     p = get_or_404("patients", pid, "Patient")
     p["age"] = services.age_of(p.get("dob"))
+    p["aadhaar_masked"] = mask_aadhaar(p.get("aadhaar_last4"))
     p["appointments"] = db.query(
         "SELECT a.*, s.full_name AS doctor_name FROM appointments a JOIN staff s ON s.id = a.doctor_id "
         "WHERE a.patient_id = ? ORDER BY a.start_time DESC LIMIT 20", (pid,))
@@ -65,9 +68,9 @@ def get_patient(pid):
 def update_patient(pid):
     get_or_404("patients", pid, "Patient")
     data = services.clean_patient(body(), partial=True)
-    if data.get("emirates_id") and db.query("SELECT id FROM patients WHERE emirates_id = ? AND id != ?",
-                                            (data["emirates_id"], pid), one=True):
-        raise ApiError("Another patient already has this Emirates ID", 409)
+    for col, label in (("emirates_id", "Emirates ID"), ("abha_number", "ABHA number")):
+        if data.get(col) and db.query(f"SELECT id FROM patients WHERE {col} = ? AND id != ?", (data[col], pid), one=True):
+            raise ApiError(f"Another patient already has this {label}", 409)
     db.update("patients", pid, data)
     audit("update", "patient", pid, detail=",".join(data.keys()))
     return jsonify(db.query("SELECT * FROM patients WHERE id = ?", (pid,), one=True))

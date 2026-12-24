@@ -7,14 +7,15 @@ must confirm every triage decision.
 import re
 from dataclasses import dataclass, field
 
-DISCLAIMER = (
-    "Automated triage is decision support only and is not a diagnosis. "
-    "A licensed clinician must review. In an emergency call 998."
-)
-DISCLAIMER_AR = "الفرز الآلي للمساعدة فقط وليس تشخيصاً طبياً. في حالات الطوارئ اتصل بالرقم 998."
-
+DISCLAIMER = {
+    "en": "Automated triage is decision support only and is not a diagnosis. "
+          "A licensed clinician must review. In an emergency {emergency}.",
+    "ar": "الفرز الآلي للمساعدة فقط وليس تشخيصاً طبياً. في حالات الطوارئ {emergency}.",
+    "hi": "स्वचालित ट्राइएज केवल सहायता के लिए है, यह निदान नहीं है। डॉक्टर द्वारा जांच ज़रूरी है। आपात स्थिति में {emergency}।",
+}
 LEVEL_LABELS = {1: "Resuscitation", 2: "Emergent", 3: "Urgent", 4: "Less urgent", 5: "Non-urgent"}
 LEVEL_LABELS_AR = {1: "إنعاش فوري", 2: "طارئ", 3: "عاجل", 4: "أقل إلحاحاً", 5: "غير عاجل"}
+LEVEL_LABELS_HI = {1: "तुरंत जीवन रक्षा", 2: "आपातकालीन", 3: "अत्यावश्यक", 4: "कम अत्यावश्यक", 5: "सामान्य"}
 
 
 @dataclass
@@ -25,6 +26,7 @@ class Rule:
     department: str
     red_flag: bool = False
     keywords_ar: list = field(default_factory=list)
+    keywords_hi: list = field(default_factory=list)  # Hindi (Devanagari) and Hinglish (romanised Hindi)
 
 
 RULES = [
@@ -91,18 +93,60 @@ RULES = [
 ]
 
 ADVICE = {
-    1: "Call 998 now or go to the nearest Emergency Department immediately. Do not wait for an appointment.",
-    2: "Go to the Emergency Department now. If symptoms worsen call 998.",
-    3: "You should be seen today. We will offer the earliest same-day slot or urgent care.",
-    4: "Book an appointment within 1-2 days. Seek urgent care if symptoms get worse.",
-    5: "Book a routine appointment at a time that suits you.",
+    "en": {1: "{Emergency} now or go to the nearest Emergency Department immediately. Do not wait for an appointment.",
+           2: "Go to the Emergency Department now. If symptoms worsen {emergency}.",
+           3: "You should be seen today. We will offer the earliest same-day slot or urgent care.",
+           4: "Book an appointment within 1-2 days. Seek urgent care if symptoms get worse.",
+           5: "Book a routine appointment at a time that suits you."},
+    "ar": {1: "{Emergency} فوراً أو توجه إلى أقرب قسم طوارئ. لا تنتظر موعداً.",
+           2: "توجه إلى قسم الطوارئ الآن. إذا ساءت الأعراض {emergency}.",
+           3: "يجب أن يتم فحصك اليوم. سنقترح أقرب موعد متاح اليوم.",
+           4: "احجز موعداً خلال يوم أو يومين، وراجع الطوارئ إذا ساءت الأعراض.",
+           5: "احجز موعداً روتينياً في الوقت المناسب لك."},
+    "hi": {1: "तुरंत {emergency} या नज़दीकी इमरजेंसी विभाग जाएं। अपॉइंटमेंट का इंतज़ार न करें।",
+           2: "अभी इमरजेंसी विभाग जाएं। लक्षण बढ़ें तो {emergency}।",
+           3: "आपको आज ही दिखाना चाहिए। हम आज का सबसे जल्दी समय देंगे।",
+           4: "1-2 दिन में अपॉइंटमेंट लें। लक्षण बढ़ें तो तुरंत डॉक्टर को दिखाएं।",
+           5: "अपनी सुविधा के अनुसार सामान्य अपॉइंटमेंट लें।"},
 }
-ADVICE_AR = {
-    1: "اتصل بالرقم 998 فوراً أو توجه إلى أقرب قسم طوارئ. لا تنتظر موعداً.",
-    2: "توجه إلى قسم الطوارئ الآن. إذا ساءت الأعراض اتصل بالرقم 998.",
-    3: "يجب أن يتم فحصك اليوم. سنقترح أقرب موعد متاح اليوم.",
-    4: "احجز موعداً خلال يوم أو يومين، وراجع الطوارئ إذا ساءت الأعراض.",
-    5: "احجز موعداً روتينياً في الوقت المناسب لك.",
+
+# Hindi in Devanagari and Hinglish (romanised Hindi, as most people type on WhatsApp)
+HINDI_KEYWORDS = {
+    "cardiac arrest / unresponsive": ["बेहोश", "सांस नहीं ले रहा", "behosh", "saans nahi le raha", "saans nahi le rahi"],
+    "severe breathing difficulty": ["सांस लेने में तकलीफ", "दम घुट", "सांस नहीं आ रही", "saans lene mein takleef",
+                                    "saans nahi aa rahi", "dum ghut"],
+    "possible heart attack": ["सीने में दर्द", "छाती में दर्द", "दिल का दौरा", "seene mein dard", "sine me dard",
+                              "chhati mein dard", "chati me dard", "dil ka daura", "heart attack"],
+    "possible stroke": ["लकवा", "मुंह टेढ़ा", "बोलने में दिक्कत", "lakwa", "muh tedha", "bolne mein dikkat"],
+    "severe bleeding": ["बहुत खून", "खून बह रहा", "खून की उल्टी", "bahut khoon", "khoon beh raha", "khoon ki ulti"],
+    "anaphylaxis": ["गला सूज", "जीभ सूज", "gala sooj", "jeebh sooj"],
+    "seizure": ["दौरा पड़", "मिर्गी", "झटके", "daura pad", "mirgi", "jhatke"],
+    "major trauma": ["एक्सीडेंट", "सिर में चोट", "बुरी तरह जल", "accident ho gaya", "sir mein chot", "jal gaya"],
+    "suicidal thoughts": ["आत्महत्या", "मरना चाहता", "मरना चाहती", "aatmahatya", "marna chahta", "marna chahti",
+                          "khud ko khatam"],
+    "pregnancy emergency": ["प्रसव पीड़ा", "पानी की थैली फट", "गर्भवती और खून", "labour shuru", "pani ki thaili"],
+    "high fever in infant": ["नवजात को बुखार", "छोटे बच्चे को तेज बुखार", "navjaat ko bukhar"],
+    "high fever": ["तेज बुखार", "tez bukhar", "bahut tez bukhar"],
+    "fracture": ["हड्डी टूट", "haddi toot", "haddi tut"],
+    "dehydration": ["बहुत उल्टी", "बहुत दस्त", "bahut ulti", "bahut dast"],
+    "fever / flu": ["बुखार", "खांसी", "जुकाम", "सर्दी", "गले में खराश", "bukhar", "bukhaar", "khansi", "khaansi",
+                    "zukam", "jukam", "sardi", "gale mein kharash"],
+    "stomach upset": ["पेट दर्द", "पेट में दर्द", "दस्त", "उल्टी", "जी मिचलाना", "एसिडिटी", "pet dard",
+                      "pet mein dard", "dast", "loose motion", "ulti", "acidity", "gas ki problem"],
+    "ear/nose/throat": ["कान में दर्द", "kaan mein dard", "kaan dard"],
+    "musculoskeletal": ["कमर दर्द", "घुटने में दर्द", "जोड़ों में दर्द", "kamar dard", "ghutne mein dard",
+                        "jodon mein dard", "gardan dard"],
+    "urinary": ["पेशाब में जलन", "peshab mein jalan", "pesab me jalan"],
+    "headache": ["सिर दर्द", "चक्कर", "sir dard", "sar dard", "chakkar"],
+    "eye problem": ["आंख में दर्द", "आंख लाल", "aankh mein dard", "aankh lal"],
+    "pregnancy care": ["गर्भवती", "प्रेग्नेंट", "pregnant hoon"],
+    "child illness": ["मेरा बेटा", "मेरी बेटी", "मेरे बच्चे", "बच्चे को", "mera beta", "meri beti", "mere bachche",
+                      "bachche ko", "bacche ko"],
+    "mental health": ["तनाव", "नींद नहीं", "घबराहट", "tension", "neend nahi", "ghabrahat"],
+    "heart follow-up": ["बीपी", "bp high", "bp ki dawai"],
+    "skin": ["खुजली", "दाने", "khujli", "daane"],
+    "dental": ["दांत", "daant", "dant dard"],
+    "routine check": ["जांच", "शुगर", "checkup karwana", "sugar test", "jaanch"],
 }
 
 
@@ -122,15 +166,26 @@ def _contains(text, kw):
     return kw in text
 
 
+for _r in RULES:
+    _r.keywords_hi = HINDI_KEYWORDS.get(_r.name, [])
+
+
+def _emergency(lang):
+    from .. import market
+    return market.current().text(market.current().emergency, lang)
+
+
 def triage(text, age=None, pregnant=False, lang="en"):
     """Return a triage dict for free-text symptoms."""
     t = _norm(text)
     matches = []
     for rule in RULES:
-        if any(_contains(t, kw) for kw in rule.keywords + rule.keywords_ar):
+        if any(_contains(t, kw) for kw in rule.keywords + rule.keywords_ar + rule.keywords_hi):
             matches.append(rule)
 
     temp = re.search(r"(3[89]|4[0-2])(?:[.,]\d)?\s*(?:°|c|degrees|درجة)", t)
+    # India mostly measures fever in Fahrenheit: 102 F is about 39 C
+    temp_f = re.search(r"\b(10[2-7])(?:[.,]\d)?\s*(?:°\s*f|f\b|degree|डिग्री)", t)
 
     if not matches:
         level, dept, primary = 5, "IM", None
@@ -141,7 +196,7 @@ def triage(text, age=None, pregnant=False, lang="en"):
     # Modifiers
     if any(r.name == "child illness" for r in matches) and dept not in ("EM", "PSY", "OBG"):
         dept = "PED"  # "my son / my child ..." -> pediatrics unless it is an emergency
-    if temp and float(temp.group(1)) >= 39 and level > 3:
+    if ((temp and float(temp.group(1)) >= 39) or temp_f) and level > 3:
         level = 3
     if age is not None:
         if age < 1 and any(r.name in ("fever / flu", "high fever") for r in matches):
@@ -154,14 +209,16 @@ def triage(text, age=None, pregnant=False, lang="en"):
         dept = "OBG"
 
     red_flags = [r.name for r in matches if r.red_flag]
-    ar = lang == "ar"
+    lang = lang if lang in ("en", "ar", "hi") else "en"
+    em = _emergency(lang)
+    labels = {"en": LEVEL_LABELS, "ar": LEVEL_LABELS_AR, "hi": LEVEL_LABELS_HI}[lang]
     return {
         "level": level,
-        "label": (LEVEL_LABELS_AR if ar else LEVEL_LABELS)[level],
+        "label": labels[level],
         "department_code": dept,
         "emergency": level <= 2,
         "matched": [r.name for r in matches],
         "red_flags": red_flags,
-        "advice": (ADVICE_AR if ar else ADVICE)[level],
-        "disclaimer": DISCLAIMER_AR if ar else DISCLAIMER,
+        "advice": ADVICE[lang][level].format(emergency=em, Emergency=em[:1].upper() + em[1:]),
+        "disclaimer": DISCLAIMER[lang].format(emergency=em),
     }

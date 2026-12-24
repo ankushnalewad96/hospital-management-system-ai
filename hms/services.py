@@ -6,7 +6,8 @@ from flask import current_app
 from . import db
 from .ai import noshow, scheduler
 from .auth import ApiError
-from .uae import money, normalize_emirates_id, normalize_uae_phone, vat_rate_for
+from . import india, market
+from .uae import money
 
 # ------------------------------------------------------------------ patients
 PATIENT_FIELDS = (
@@ -14,6 +15,8 @@ PATIENT_FIELDS = (
     "phone", "email", "emirate", "address", "preferred_language", "blood_group", "allergies",
     "chronic_conditions", "insurer_id", "insurance_member_id", "insurance_expiry",
     "emergency_contact_name", "emergency_contact_phone", "hie_consent",
+    # India
+    "abha_number", "abha_address", "state", "pmjay_id",
 )
 
 
@@ -34,23 +37,41 @@ def next_mrn():
 
 
 def clean_patient(data, partial=False):
+    m = market.current()
     out = {k: data[k] for k in PATIENT_FIELDS if k in data}
     if not partial:
         missing = [k for k in ("first_name", "last_name") if not out.get(k)]
-        if not out.get("emirates_id") and not out.get("passport_no") and not out.get("phone"):
-            missing.append("emirates_id|passport_no|phone")
+        ids = ("emirates_id", "passport_no", "phone") if m.code == "AE" else ("abha_number", "abha_address", "phone")
+        if not any(out.get(k) for k in ids):
+            missing.append("|".join(ids))
         if missing:
             raise ApiError("Missing required fields", 422, {"missing": missing})
     if out.get("emirates_id"):
-        eid = normalize_emirates_id(out["emirates_id"])
+        eid = market.UAE.normalize_id(out["emirates_id"])
         if not eid:
             raise ApiError("Invalid Emirates ID (expected 784-YYYY-NNNNNNN-C with valid check digit)", 422)
         out["emirates_id"] = eid
+    if out.get("abha_number"):
+        abha = india.normalize_abha_number(out["abha_number"])
+        if not abha:
+            raise ApiError("Invalid ABHA number (expected 14 digits)", 422)
+        out["abha_number"] = abha
+    if out.get("abha_address"):
+        addr = india.normalize_abha_address(out["abha_address"])
+        if not addr:
+            raise ApiError("Invalid ABHA address (expected name@abdm)", 422)
+        out["abha_address"] = addr
+    if data.get("aadhaar"):
+        # Never store the full Aadhaar number: validate it, keep only the last 4 digits
+        last4 = india.aadhaar_last4(data["aadhaar"])
+        if not last4:
+            raise ApiError("Invalid Aadhaar number", 422)
+        out["aadhaar_last4"] = last4
     for f in ("phone", "emergency_contact_phone"):
         if out.get(f):
-            p = normalize_uae_phone(out[f])
+            p = m.normalize_phone(out[f]) or market.UAE.normalize_phone(out[f]) or market.INDIA.normalize_phone(out[f])
             if not p and not str(out[f]).startswith("+"):
-                raise ApiError(f"Invalid {f}: use a UAE number or full international format", 422)
+                raise ApiError(f"Invalid {f}: use a {m.country} mobile number or full international format", 422)
             out[f] = p or out[f]
     if out.get("gender") and out["gender"] not in ("M", "F"):
         raise ApiError("gender must be M or F", 422)
@@ -67,18 +88,27 @@ def clean_patient(data, partial=False):
 
 def register_patient(data):
     clean = clean_patient(data)
-    if clean.get("emirates_id") and db.query("SELECT id FROM patients WHERE emirates_id = ?", (clean["emirates_id"],), one=True):
-        raise ApiError("A patient with this Emirates ID already exists", 409)
+    for col, label in (("emirates_id", "Emirates ID"), ("abha_number", "ABHA number")):
+        if clean.get(col) and db.query(f"SELECT id FROM patients WHERE {col} = ?", (clean[col],), one=True):
+            raise ApiError(f"A patient with this {label} already exists", 409)
     clean["mrn"] = next_mrn()
     pid = db.insert("patients", clean)
     return db.query("SELECT * FROM patients WHERE id = ?", (pid,), one=True)
 
 
-def find_patient(emirates_id=None, phone=None, mrn=None):
+def find_patient(national_id=None, phone=None, mrn=None, emirates_id=None, abha_number=None):
+    """Find by the market's national health ID (Emirates ID / ABHA), MRN or mobile number."""
+    m = market.current()
+    lookups = []
+    if national_id:
+        lookups.append((m.id_field, m.normalize_id(national_id)))
     if emirates_id:
-        eid = normalize_emirates_id(emirates_id)
-        if eid:
-            p = db.query("SELECT * FROM patients WHERE emirates_id = ?", (eid,), one=True)
+        lookups.append(("emirates_id", market.UAE.normalize_id(emirates_id)))
+    if abha_number:
+        lookups.append(("abha_number", india.normalize_abha_number(abha_number)))
+    for col, value in lookups:
+        if value:
+            p = db.query(f"SELECT * FROM patients WHERE {col} = ?", (value,), one=True)
             if p:
                 return p
     if mrn:
@@ -86,7 +116,7 @@ def find_patient(emirates_id=None, phone=None, mrn=None):
         if p:
             return p
     if phone:
-        ph = normalize_uae_phone(phone)
+        ph = m.normalize_phone(phone) or (phone if str(phone).startswith("+") else None)
         if ph:
             return db.query("SELECT * FROM patients WHERE phone = ? ORDER BY id LIMIT 1", (ph,), one=True)
     return None
@@ -190,14 +220,14 @@ def resolve_item(raw):
             raise ApiError(f"Unknown service code {raw['service_code']}", 422)
         return build_line({"item_type": "service", "code": s["code"], "description": s["description"],
                            "quantity": raw.get("quantity", 1), "unit_price": s["price"],
-                           "vat_rate": vat_rate_for(s["vat_category"])})
+                           "vat_rate": market.current().service_tax(s)})
     if raw.get("medicine_id"):
         m = db.query("SELECT * FROM medicines WHERE id = ?", (raw["medicine_id"],), one=True)
         if not m:
             raise ApiError(f"Unknown medicine {raw['medicine_id']}", 422)
         return build_line({"item_type": "medicine", "code": m["code"], "description": f"{m['name']} {m['strength'] or ''}".strip(),
                            "quantity": raw.get("quantity", 1), "unit_price": m["unit_price"],
-                           "vat_rate": 0.0 if m["mohap_registered"] else vat_rate_for("standard")})
+                           "vat_rate": market.current().medicine_tax(m)})
     if "description" not in raw or "unit_price" not in raw:
         raise ApiError("Each item needs service_code, medicine_id, or description + unit_price", 422)
     return build_line(raw)
@@ -250,7 +280,11 @@ def get_invoice(inv_id):
         raise ApiError("Invoice not found", 404)
     inv["items"] = db.query("SELECT * FROM invoice_items WHERE invoice_id = ?", (inv_id,))
     inv["payments"] = db.query("SELECT * FROM payments WHERE invoice_id = ?", (inv_id,))
-    inv["currency"] = "AED"
+    mk = market.current()
+    inv["currency"] = mk.currency
+    inv["tax_name"] = mk.tax_name
+    inv["tax_breakdown"] = mk.tax_breakdown(inv["vat_amount"])
+    inv["tax_registration"] = {mk.tax_id_label: current_app.config.get("GSTIN" if mk.code == "IN" else "TRN")}
     patient_paid = sum(p["amount"] for p in inv["payments"] if p["method"] != "insurance")
     insurer_paid = sum(p["amount"] for p in inv["payments"] if p["method"] == "insurance")
     # If the claim is rejected the patient becomes liable for the insurer's share too.
