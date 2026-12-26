@@ -5,6 +5,14 @@ An AI-powered hospital management system for clinics and hospitals in the
 **SQLite** (development), needs **no external AI API keys**, works in
 **English, Arabic, Hindi and Marathi**, and lets patients book on **WhatsApp**.
 
+## Keeping the free demo sites awake
+
+Render's free plan puts a site to sleep after 15 minutes without visitors; the first visit then
+waits about a minute (and can show a 502). `.github/workflows/keep-awake.yml` pings the demo
+sites every 10 minutes during working hours only — India 09:00-21:00 IST, UAE 09:00-18:00 Dubai —
+to stay inside the free plan's 750 hours per month. Outside those hours the first visit wakes
+the site. For an always-on site, move it to a paid Render plan and delete that workflow.
+
 ## Features
 
 | Module | What it does |

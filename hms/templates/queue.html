@@ -14,7 +14,7 @@
   #clock { font-size:clamp(22px,3vw,40px); font-variant-numeric:tabular-nums; }
   main { display:grid; grid-template-columns:2fr 1fr; gap:22px; padding:22px 28px; }
   h2 { margin:0 0 12px; font-size:clamp(18px,2vw,26px); color:var(--muted); font-weight:600; }
-  .serving { display:grid; grid-template-columns:repeat(auto-fill,minmax(340px,1fr)); gap:16px; }
+  .serving { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(340px,100%),1fr)); gap:16px; }
   .card { background:var(--panel); border-radius:14px; padding:18px 20px; border-left:8px solid var(--go); }
   .card.new { animation:flash 1s ease-in-out 4; border-left-color:var(--accent); }
   @keyframes flash { 50% { background:#1d4b66; } }
@@ -25,10 +25,14 @@
   .next ol { margin:0; padding-left:0; list-style:none; columns:2; }
   .next li { white-space:nowrap; font-size:clamp(22px,2.6vw,36px); font-weight:700; padding:6px 0; font-variant-numeric:tabular-nums; }
   .empty { color:var(--muted); font-size:22px; }
-  footer { display:flex; gap:12px; align-items:center; padding:0 28px 18px; color:var(--muted); }
+  footer { display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding:0 28px 18px; color:var(--muted); }
+  footer label { display:flex; flex-direction:column; gap:4px; min-width:0; max-width:100%; }
+  footer select { width:100%; max-width:420px; min-width:0; }
   select, button { font-size:16px; padding:8px 12px; border-radius:8px; border:0; }
   button { background:var(--accent); color:#222; cursor:pointer; }
   @media (max-width:800px) { main { grid-template-columns:1fr; } }
+  @media (max-width:520px) { header, main, footer { padding-left:14px; padding-right:14px; } header { flex-wrap:wrap; gap:6px; }
+    .next ol { columns:1; } .card { padding:14px; } }
 </style>
 </head>
 <body>

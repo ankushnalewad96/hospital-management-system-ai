@@ -1,0 +1,35 @@
+# Keeps the free Render demo sites awake during working hours, so visitors don't hit the
+# ~1 minute wake-up (or a 502) after the 15-minute idle sleep.
+#
+# Budget: Render's free plan gives 750 instance hours per month for the whole workspace, and
+# running out suspends every free site until the next month. Awake windows used here:
+#   India  09:00-21:00 IST  = 03:30-15:30 UTC  (12 h/day, ~372 h/month)
+#   UAE    09:00-18:00 GST  = 05:00-14:00 UTC  ( 9 h/day, ~279 h/month)
+# Total ~651 h, leaving ~100 h for visits outside these hours. Widen a window only if you
+# move that site to a paid plan (then it never sleeps and this ping isn't needed).
+name: Keep demo sites awake
+
+on:
+  schedule:
+    - cron: "*/10 3-15 * * *"   # every 10 minutes, 03:00-15:59 UTC
+  workflow_dispatch: {}
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping the sites that are inside their working hours
+        run: |
+          now=$(( 10#$(date -u +%H) * 60 + 10#$(date -u +%M) ))   # minutes since 00:00 UTC
+          ping() {
+            echo "Pinging $1"
+            curl -fsS --retry 3 --retry-delay 20 --retry-all-errors --max-time 90 "$1/api/health" -o /dev/null \
+              && echo "  ok" || echo "  ::warning::$1 did not answer"
+          }
+          # India 03:30-15:30 UTC
+          if [ $now -ge 210 ] && [ $now -lt 930 ]; then ping https://hms-ai-india.onrender.com; fi
+          # UAE 05:00-14:00 UTC
+          if [ $now -ge 300 ] && [ $now -lt 840 ]; then ping https://hms-ai-demo.onrender.com; fi
