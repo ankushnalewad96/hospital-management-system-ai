@@ -87,10 +87,11 @@ def issue_token(department_id, patient_id=None, doctor_id=None, appointment_id=N
     if priority not in ("normal", "senior", "disabled", "pregnant", "emergency"):
         raise ApiError("Invalid priority", 422)
     if patient:
-        dup = db.query("SELECT id FROM opd_tokens WHERE token_date = ? AND department_id = ? AND patient_id = ? "
+        dup = db.query("SELECT id, label FROM opd_tokens WHERE token_date = ? AND department_id = ? AND patient_id = ? "
                        "AND status IN ('waiting','called','in_consult')", (_today(), dept["id"], patient["id"]), one=True)
         if dup:
-            raise ApiError("Patient already has an active token in this department today", 409, {"token_id": dup["id"]})
+            raise ApiError(f"{patient['first_name']} {patient['last_name']} already has token {dup['label']} "
+                           f"in {dept['name_en']} today", 409, {"token_id": dup["id"], "label": dup["label"]})
     for _ in range(3):  # two counters issuing at the same moment: retry on the unique index
         n = db.query("SELECT COALESCE(MAX(token_no), 0) AS n FROM opd_tokens WHERE token_date = ? AND department_id = ?",
                      (_today(), dept["id"]), one=True)["n"] + 1

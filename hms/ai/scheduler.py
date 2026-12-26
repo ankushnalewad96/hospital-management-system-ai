@@ -45,11 +45,19 @@ def is_slot_free(doctor_id, start, end, exclude_appointment_id=None):
 
 
 def within_shift(doctor, start, end):
+    """Is [start, end) inside the doctor's shift? Handles 24-hour (0-24) and overnight (20-8) shifts."""
     days = [int(x) for x in str(doctor.get("working_days") or "0,1,2,3,4").split(",") if x != ""]
-    if start.weekday() not in days:
-        return False
-    return start.hour >= doctor["shift_start"] and (end.hour < doctor["shift_end"] or
-                                                    (end.hour == doctor["shift_end"] and end.minute == 0))
+    s_h = int(doctor.get("shift_start") or 0) % 24
+    e_h = int(doctor["shift_end"]) if doctor.get("shift_end") is not None else 17
+    if e_h <= s_h:
+        e_h += 24
+    for back in (0, 1):  # the shift may have started the day before (overnight)
+        day = start.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=back)
+        if day.weekday() not in days:
+            continue
+        if day + timedelta(hours=s_h) <= start and end <= day + timedelta(hours=e_h):
+            return True
+    return False
 
 
 def doctors_available_at(department_code, start, end, language=None):
@@ -84,8 +92,12 @@ def find_slots(department_code=None, doctor_id=None, start_from=None, days=7, li
             day = (start_from + timedelta(days=d)).replace(hour=0, minute=0, second=0, microsecond=0)
             if day.weekday() not in [int(x) for x in str(doc["working_days"]).split(",") if x]:
                 continue
-            t = day.replace(hour=doc["shift_start"])
-            end_of_day = day.replace(hour=doc["shift_end"])
+            # shift_end may be 24 (round-the-clock ER) or earlier than shift_start (night shift)
+            start_h, end_h = int(doc["shift_start"] or 0) % 24, int(doc["shift_end"] if doc["shift_end"] is not None else 17)
+            if end_h <= start_h:
+                end_h += 24
+            t = day + timedelta(hours=start_h)
+            end_of_day = day + timedelta(hours=min(end_h, start_h + 24))
             busy = _booked(doc["id"], t, end_of_day)
             per_doc_day = 0
             while t + slot <= end_of_day and per_doc_day < 4:

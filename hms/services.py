@@ -337,7 +337,9 @@ def get_invoice(inv_id):
     inv = db.query("SELECT * FROM invoices WHERE id = ?", (inv_id,), one=True)
     if not inv:
         raise ApiError("Invoice not found", 404)
-    inv["items"] = db.query("SELECT * FROM invoice_items WHERE invoice_id = ?", (inv_id,))
+    inv["items"] = db.query("SELECT * FROM invoice_items WHERE invoice_id = ? ORDER BY id", (inv_id,))
+    pt = db.query("SELECT first_name, last_name, mrn FROM patients WHERE id = ?", (inv["patient_id"],), one=True)
+    inv["patient_name"] = f"{pt['first_name']} {pt['last_name']}" if pt else None
     inv["payments"] = db.query("SELECT * FROM payments WHERE invoice_id = ?", (inv_id,))
     mk = market.current()
     inv["currency"] = mk.currency

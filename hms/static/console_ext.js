@@ -55,7 +55,7 @@
         <div><label>${t("department")}</label><select id="qdept">${depts.map(d => `<option value="${d.id}" ${String(d.id) === String(sel) ? "selected" : ""}>${h(d.name_en)}</option>`).join("")}</select></div>
         <button id="qnext">${t("callNext")}</button>
         <a class="btn secondary" target="_blank" id="qdisp" href="/queue">${t("display")}</a></div>
-      <form id="qform" class="row section"><div><label>${t("patientId")}</label><input name="patient_id" type="number"></div>
+      <form id="qform" class="row section"><div style="flex:2">${patientPicker("qPt", t("pickPatient") + " (optional: walk-in)")}</div>
         <div><label>${t("priority")}</label><select name="priority"><option value="">auto (60+ = senior)</option>
           ${["normal", "senior", "pregnant", "disabled", "emergency"].map(p => `<option>${p}</option>`).join("")}</select></div>
         <button>${t("issueToken")}</button></form><div id="qmsg"></div></div>
@@ -78,10 +78,14 @@
     $("qdept").onchange = load;
     $("qnext").onclick = async () => { try { const r = await post("/api/opd/call-next", {department_id: +dept(), doctor_id: me.staff_id || undefined});
       msg("qmsg", r.token ? `${r.token.label} → ${r.token.room || ""}` : r.message, true); load(); } catch (e) { msg("qmsg", e.message); } };
+    const qPicker = bindPicker("qPt");
     $("qform").onsubmit = async e => { e.preventDefault();
-      const d = form(e.target); d.department_id = +dept(); if (d.patient_id) d.patient_id = +d.patient_id;
-      try { const tok = await post("/api/opd/tokens", d); msg("qmsg", `${tok.label} · ~${tok.wait_minutes} min`, true); e.target.reset(); load(); printDoc("token", tok.id); }
-      catch (err) { msg("qmsg", err.message); } };
+      const d = form(e.target); d.department_id = +dept(); if (qPicker.id()) d.patient_id = qPicker.id();
+      await busy(e.target.querySelector("button:not([type])") || e.target.querySelector("button"), async () => {
+        try { const tok = await post("/api/opd/tokens", d); msg("qmsg", `${tok.label} · ~${tok.wait_minutes} min`, true);
+          $("qPt").value = ""; $("qPt_sel").innerHTML = ""; window.ctxPatient = null; e.target.reset(); load();
+          if (confirm(`Print token ${tok.label}?`)) printDoc("token", tok.id); }
+        catch (err) { msg("qmsg", err.message); } }); };
     await load();
   };
 
@@ -161,7 +165,7 @@
     const status = localStorage.getItem("hms_lab_status") || "";
     const [orders, tests] = await Promise.all([api("/api/lab/orders" + (status ? "?status=" + status : "")), api("/api/lab/tests")]);
     v.innerHTML = `${can("doctor") ? `<form class="card" id="loForm"><h3>${t("newOrder")}</h3><div class="row">
-        <div><label>${t("patientId")}</label><input name="patient_id" type="number" required></div>
+        <div style="flex:2">${patientPicker("loPt")}</div>
         <div><label>${t("priority")}</label><select name="priority"><option>routine</option><option>urgent</option><option>stat</option></select></div></div>
         <div class="section">${tests.map(x => `<label style="display:inline-block;margin:2px 10px 2px 0"><input type="checkbox" name="t" value="${h(x.code)}" style="width:auto"> ${h(x.name)} <span class="muted">${aed(x.price)}</span></label>`).join("")}</div>
         <button class="section">${t("newOrder")}</button><div id="loMsg"></div></form>` : ""}
@@ -170,11 +174,14 @@
         ${table(orders, [["No.", "order_no"], ["Patient", "patient_name"], [t("priority"), r => `<span class="pill ${r.priority === "routine" ? "" : "bad"}">${h(r.priority)}</span>`],
           ["Status", r => `<span class="pill">${h(r.status)}</span>`], ["Sample", "sample_id"], ["", r => `<button class="secondary" data-lo="${r.id}">Open</button>`]])}</div>
       <div id="loBox" class="section"></div>`;
-    $("loStatus").onchange = e => { localStorage.setItem("hms_lab_status", e.target.value); views.lab(v); };
+    $("loStatus").onchange = e => { localStorage.setItem("hms_lab_status", e.target.value); reload(); };
     const lf = $("loForm");
+    const loPicker = lf ? bindPicker("loPt") : null;
     if (lf) lf.onsubmit = async e => { e.preventDefault(); const fd = new FormData(e.target);
-      try { const o = await post("/api/lab/orders", {patient_id: +fd.get("patient_id"), priority: fd.get("priority"), test_codes: fd.getAll("t")});
-        msg("loMsg", o.order_no + (o.admission_id ? " · posted to IPD bill" : " · invoice raised"), true); views.lab(v); } catch (err) { msg("loMsg", err.message); } };
+      if (!loPicker.id()) return msg("loMsg", t("choosePatient"));
+      if (!fd.getAll("t").length) return msg("loMsg", "Tick at least one test");
+      try { const o = await post("/api/lab/orders", {patient_id: loPicker.id(), priority: fd.get("priority"), test_codes: fd.getAll("t")});
+        window.ctxCarry = false; await reload(o.order_no + " ✓" + (o.admission_id ? " · added to the in-patient bill" : " · bill raised for the patient")); } catch (err) { msg("loMsg", err.message); } };
     v.querySelectorAll("button[data-lo]").forEach(b => b.onclick = () => openOrder(+b.dataset.lo, v));
   };
 
@@ -219,7 +226,7 @@
       <div class="card section"><h3>${t("h1")}</h3>${table(reg, [["Date", "ts"], ["Sch.", "schedule"], ["Drug", "medicine_name"], ["Batch", "batch_no"],
         [t("qty"), "quantity"], ["Patient", "patient_name"], ["Address", "patient_address"], ["Prescriber", "prescriber_name"]])}</div>`;
     $("rbForm").onsubmit = async e => { e.preventDefault(); const d = form(e.target); const mid = d.mid; delete d.mid;
-      try { const b = await post(`/api/pharmacy/medicines/${mid}/batches`, d); msg("rbMsg", `${b.batch_no} · ${b.qty} ✓`, true); views.stock(v); }
+      try { const b = await post(`/api/pharmacy/medicines/${mid}/batches`, d); await reload(`${t("receive")} ✓ ${b.batch_no} · ${b.qty}`); }
       catch (err) { msg("rbMsg", err.message); } };
   };
 })();

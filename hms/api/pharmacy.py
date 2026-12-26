@@ -266,6 +266,9 @@ def _normalise_item(it):
 
 def _get_rx(rx_id):
     rx = get_or_404("prescriptions", rx_id, "Prescription")
+    pt = db.query("SELECT first_name, last_name, mrn, allergies FROM patients WHERE id = ?", (rx["patient_id"],), one=True)
+    rx["patient_name"] = f"{pt['first_name']} {pt['last_name']}" if pt else None
+    rx["patient_allergies"] = pt["allergies"] if pt else None
     rx["items"] = db.query("SELECT pi.*, m.name, m.generic_name, m.strength, m.form, m.unit_price, m.stock_qty, m.schedule "
                            "FROM prescription_items pi "
                            "JOIN medicines m ON m.id = pi.medicine_id WHERE pi.prescription_id = ?", (rx_id,))

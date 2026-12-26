@@ -70,7 +70,7 @@ def create_user(username, password, full_name, role, staff_id=None, must_change_
     if enforce_policy:
         check_password_policy(password, username)
     return db.insert("users", {
-        "username": username,
+        "username": username.strip().lower(),
         "password_hash": generate_password_hash(password),
         "full_name": full_name,
         "role": role,
@@ -188,8 +188,9 @@ def audit(action, entity, entity_id=None, detail=None, user=None):
 def login():
     rate_limit("login", current_app.config["RATE_LIMIT_LOGIN_PER_MIN"])
     data = request.get_json(silent=True) or {}
-    username = str(data.get("username", ""))
-    user = db.query("SELECT * FROM users WHERE username = ?", (username,), one=True)
+    # Phones capitalise the first letter and keyboards add trailing spaces: usernames are case-insensitive
+    username = str(data.get("username", "")).strip().lower()
+    user = db.query("SELECT * FROM users WHERE LOWER(username) = ?", (username,), one=True)
     generic = ApiError("Invalid username or password", 401)
     if not user or not user["active"]:
         check_password_hash(generate_password_hash("x"), "y")  # keep timing similar for unknown users
@@ -335,7 +336,8 @@ def add_user():
         raise ApiError("Missing fields", 422, {"missing": missing})
     if d["role"] not in ALL_ROLES:
         raise ApiError("Invalid role", 422, {"allowed": ALL_ROLES})
-    if db.query("SELECT id FROM users WHERE username = ?", (d["username"],), one=True):
+    d["username"] = str(d["username"]).strip().lower()
+    if db.query("SELECT id FROM users WHERE LOWER(username) = ?", (d["username"],), one=True):
         raise ApiError("Username already exists", 409)
     # The admin sets a temporary password; the user must change it at first sign-in.
     uid = create_user(d["username"], d["password"], d["full_name"], d["role"], d.get("staff_id"),

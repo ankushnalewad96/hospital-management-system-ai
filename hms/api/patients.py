@@ -18,9 +18,14 @@ def list_patients():
     sql, args = "SELECT * FROM patients", []
     if q:
         like = f"%{q}%"
-        sql += (" WHERE first_name LIKE ? OR last_name LIKE ? OR full_name_ar LIKE ? OR mrn LIKE ? "
-                "OR emirates_id LIKE ? OR abha_number LIKE ? OR phone LIKE ?")
-        args = [like] * 7
+        digits = "".join(ch for ch in q if ch.isdigit())
+        sql += (" WHERE first_name LIKE ? OR last_name LIKE ? OR (first_name || ' ' || last_name) LIKE ? "
+                "OR full_name_ar LIKE ? OR mrn LIKE ? OR emirates_id LIKE ? OR abha_number LIKE ? OR phone LIKE ?")
+        args = [like] * 8
+        if len(digits) >= 4:  # phone typed with spaces or without the country code; ID typed without dashes
+            sql += (" OR REPLACE(phone, '+', '') LIKE ? OR REPLACE(emirates_id, '-', '') LIKE ? "
+                    "OR REPLACE(abha_number, '-', '') LIKE ?")
+            args += [f"%{digits}%"] * 3
     rows = db.query(sql + " ORDER BY id DESC LIMIT ? OFFSET ?", (*args, limit, offset))
     audit("search", "patient", detail=f"q={q} n={len(rows)}")
     return jsonify(rows)
@@ -58,6 +63,10 @@ def get_patient(pid):
     if g.user["role"] in CLINICAL:
         p["encounters"] = db.query("SELECT * FROM encounters WHERE patient_id = ? ORDER BY id DESC LIMIT 20", (pid,))
         p["admissions"] = db.query("SELECT * FROM admissions WHERE patient_id = ? ORDER BY id DESC", (pid,))
+    ins = db.query("SELECT name FROM insurers WHERE id = ?", (p["insurer_id"],), one=True) if p.get("insurer_id") else None
+    p["insurer_name"] = ins["name"] if ins else None
+    act = db.query("SELECT id FROM admissions WHERE patient_id = ? AND status = 'admitted'", (pid,), one=True)
+    p["active_admission_id"] = act["id"] if act else None
     p["invoices"] = db.query("SELECT id, invoice_no, total, status, created_at FROM invoices WHERE patient_id = ? "
                              "ORDER BY id DESC LIMIT 20", (pid,))
     audit("read", "patient", pid)

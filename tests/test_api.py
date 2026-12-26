@@ -176,3 +176,38 @@ def test_dashboard(client, admin):
     d = client.get("/api/dashboard", headers=admin).json
     assert d["counts"]["doctors"] == 16
     assert d["licence_alerts"] and d["low_stock"]
+
+
+def test_login_ignores_case_and_spaces(client):
+    """Phones capitalise the first letter and keyboards add a trailing space."""
+    r = client.post("/api/auth/login", json={"username": "  Reception ", "password": "Demo@12345"})
+    assert r.status_code == 200
+    assert client.post("/api/auth/login", json={"username": "RECEPTION", "password": "wrong"}).status_code == 401
+
+
+def test_slots_without_symptoms_and_24h_shifts(client, login):
+    auth = login
+    """A round-the-clock (0-24) doctor used to crash the slot finder."""
+    from hms import db
+    with client.application.app_context():
+        doc = db.query("SELECT id FROM staff WHERE role = 'doctor' ORDER BY id LIMIT 1", one=True)
+        db.execute("UPDATE staff SET shift_start = 0, shift_end = 24, working_days = '0,1,2,3,4,5,6' WHERE id = ?", (doc["id"],))
+    r = client.get("/api/appointments/slots", headers=auth("reception"))
+    assert r.status_code == 200 and r.json["slots"]
+    with client.application.app_context():  # overnight shift 20:00-08:00
+        db.execute("UPDATE staff SET shift_start = 20, shift_end = 8 WHERE id = ?", (doc["id"],))
+    r = client.get(f"/api/appointments/slots?doctor_id={doc['id']}", headers=auth("reception"))
+    assert r.status_code == 200
+    for s in r.json["slots"]:
+        hour = int(s["start_time"][11:13])
+        assert hour >= 20 or hour < 8
+
+
+def test_patient_search_full_name_and_digits(client, login):
+    auth = login
+    rows = client.get("/api/patients?q=", headers=auth("reception")).json
+    p = rows[-1]
+    full = f"{p['first_name']} {p['last_name']}"
+    assert any(r["id"] == p["id"] for r in client.get(f"/api/patients?q={full}", headers=auth("reception")).json)
+    digits = "".join(ch for ch in p["phone"] if ch.isdigit())[-7:]
+    assert any(r["id"] == p["id"] for r in client.get(f"/api/patients?q={digits}", headers=auth("reception")).json)

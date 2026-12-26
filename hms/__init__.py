@@ -8,7 +8,7 @@ from . import db
 from .auth import ApiError
 from .config import Config
 
-__version__ = "1.3.0"
+__version__ = "1.4.0"
 DEMO_USERS = {"AE": ["dr.ahmed", "nurse.fatima", "reception", "pharmacy", "billing", "lab"],
               "IN": ["dr.sharma", "nurse.anjali", "reception", "pharmacy", "billing", "lab"]}
 log = logging.getLogger(__name__)
@@ -68,7 +68,7 @@ def create_app(config_object=None, **overrides):
         return resp
 
     def page_context():
-        return {"facility": app.config["FACILITY_NAME"], "demo": app.config["DEMO_MODE"], "market": {
+        return {"facility": app.config["FACILITY_NAME"], "demo": app.config["DEMO_MODE"], "version": __version__, "market": {
             "code": mkt.code, "currency": mkt.currency, "locale": mkt.locale, "languages": list(mkt.languages),
             "id_field": mkt.id_field, "id_label": mkt.id_label, "tax_name": mkt.tax_name,
             "emergency": mkt.emergency, "phone_hint": "05X XXX XXXX" if mkt.code == "AE" else "98XXX XXXXX"},

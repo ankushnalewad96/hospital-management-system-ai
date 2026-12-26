@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{ facility }} — Hospital Console</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}?v={{ version }}">
 </head>
 <body>
 {% if demo %}<div class="demo-banner" dir="auto">Public demo with fictional data. Do not enter real patient information. Data resets regularly. · {% if market.code == "IN" %}यह डेमो है, इसमें काल्पनिक डेटा है। असली मरीज़ों की जानकारी न डालें।{% else %}نسخة تجريبية ببيانات وهمية، لا تُدخل بيانات مرضى حقيقية.{% endif %}</div>{% endif %}
@@ -19,7 +19,7 @@
 <section id="login" class="login">
   <form class="card" id="loginForm">
     <h3 data-i18n="signIn">Sign in</h3>
-    <input id="username" placeholder="Username" autocomplete="username">
+    <input id="username" placeholder="Username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
     <input id="password" type="password" placeholder="Password" autocomplete="current-password">
     <input id="mfaCode" class="hidden" inputmode="numeric" maxlength="6" placeholder="6-digit code from your authenticator app" autocomplete="one-time-code">
     <button type="submit" data-i18n="signIn">Sign in</button>
@@ -28,6 +28,9 @@
       <b>Demo logins</b> (try different roles):<br>
       <code>admin</code> / <code>Admin@12345</code><br>
       {% for u in demo_users %}<code>{{ u }}</code>{% if not loop.last %}, {% endif %}{% endfor %} / <code>Demo@12345</code><br>
+      <span class="demo-pick">Tap to fill:
+        <button type="button" class="secondary" data-demo="admin">admin</button>{% for u in demo_users %}
+        <button type="button" class="secondary" data-demo="{{ u }}">{{ u }}</button>{% endfor %}</span><br>
       Patient chat: <a href="/chat">/chat</a>
     </div>{% endif %}
   </form>
@@ -133,14 +136,14 @@ function renderTabs() {
   const restricted = me.restrictions && me.restrictions.length;
   Object.entries(TABS).filter(([key, roles]) => roles.includes(me.role) && (!restricted || key === "account")).forEach(([key]) => {
     const b = document.createElement("button"); b.textContent = t(key); b.className = key === current ? "active" : "";
-    b.onclick = () => { current = key; renderTabs(); render(); }; nav.appendChild(b);
+    b.onclick = () => { current = key; window.ctxCarry = false; renderTabs(); render(); }; nav.appendChild(b);
   });
 }
 
 function table(rows, cols) {
   if (!rows.length) return `<p class="muted">${t("none")}</p>`;
-  return `<table><tr>${cols.map(c => `<th>${h(c[0])}</th>`).join("")}</tr>${rows.map(r =>
-    `<tr>${cols.map(c => `<td>${typeof c[1] === "function" ? c[1](r) : h(r[c[1]])}</td>`).join("")}</tr>`).join("")}</table>`;
+  return `<div class="tablewrap"><table><tr>${cols.map(c => `<th>${h(c[0])}</th>`).join("")}</tr>${rows.map(r =>
+    `<tr>${cols.map(c => `<td data-label="${h(c[0])}">${typeof c[1] === "function" ? c[1](r) : h(r[c[1]] ?? "")}</td>`).join("")}</tr>`).join("")}</table></div>`;
 }
 
 const views = {
@@ -159,74 +162,6 @@ const views = {
       <div class="card"><h3>${t("lowStock")}</h3>${table(d.low_stock, [["Medicine", "name"], ["Stock", "stock_qty"], ["Reorder at", "reorder_level"]])}</div>
       <div class="card"><h3>${t("licences")}</h3>${table(d.licence_alerts, [["Name", "full_name"], ["Expiry", r => `<span class="pill warn">${h(r.license_expiry)}</span>`]])}</div>
       <div class="card"><h3>${t("bedsTitle")}</h3>${table(Object.entries(d.beds).map(([k, n]) => ({k, n})), [["Status", "k"], ["Beds", "n"]])}</div></div>`;
-  },
-
-  async patients(v) {
-    v.innerHTML = `<div class="card"><div class="row"><input id="q" placeholder="${t("search")}: name, MRN, Emirates ID, phone"><button id="qb">${t("search")}</button></div><div id="plist" class="section"></div></div>
-      <div class="card section"><h3>${t("register")}</h3><form id="pf" class="row">
-      <div><label>${t("first")}</label><input name="first_name" required></div><div><label>${t("last")}</label><input name="last_name" required></div>
-      <div><label>${t("eid")}</label><input name="${MARKET.id_field}" placeholder="${MARKET.code === "IN" ? "XX-XXXX-XXXX-XXXX" : "784-YYYY-NNNNNNN-C"}"></div><div><label>${t("phone")}</label><input name="phone" placeholder="${MARKET.phone_hint}"></div>
-      <div><label>${t("dob")}</label><input name="dob" type="date"></div><div><label>${t("gender")}</label><select name="gender"><option value="M">M</option><option value="F">F</option></select></div>
-      <button>${t("register")}</button></form><div id="pmsg"></div></div>`;
-    const load = async () => { const rows = await api("/api/patients?q=" + encodeURIComponent(document.getElementById("q").value));
-      document.getElementById("plist").innerHTML = table(rows, [["ID", "id"], ["MRN", "mrn"], ["Name", r => h(r.first_name + " " + r.last_name)], [t("eid"), MARKET.id_field], [t("phone"), "phone"], ["Allergies", "allergies"]]); };
-    document.getElementById("qb").onclick = load; load();
-    document.getElementById("pf").onsubmit = async e => { e.preventDefault();
-      const data = Object.fromEntries(new FormData(e.target)); Object.keys(data).forEach(k => !data[k] && delete data[k]);
-      try { const p = await api("/api/patients", {method: "POST", body: JSON.stringify(data)});
-        document.getElementById("pmsg").innerHTML = `<p class="pill ok">${h(p.mrn)} ✓</p>`; e.target.reset(); load();
-      } catch (err) { document.getElementById("pmsg").innerHTML = `<p class="error">${h(err.message)}</p>`; } };
-  },
-
-  async appointments(v) {
-    const today = new Date().toISOString().slice(0, 10);
-    v.innerHTML = `<div class="card"><h3>${t("findSlots")}</h3><div class="row">
-      <div><label>${t("patientId")}</label><input id="pid" type="number"></div>
-      <div style="flex:3"><label>${t("symptoms")}</label><input id="sym" placeholder="e.g. sore throat and fever for 2 days"></div>
-      <button id="find">${t("findSlots")}</button></div><div id="slots" class="section"></div></div>
-      <div class="card section"><div class="row"><div><label>${t("date")}</label><input type="date" id="day" value="${today}"></div></div><div id="alist" class="section"></div></div>`;
-    const loadDay = async () => { const rows = await api("/api/appointments?date=" + document.getElementById("day").value);
-      document.getElementById("alist").innerHTML = table(rows, [["Time", r => h(r.start_time.slice(11))], ["Patient", "patient_name"], ["Doctor", "doctor_name"], ["Dept", "department_name"],
-        ["Status", r => `<span class="pill">${h(r.status)}</span>`], ["No-show", r => r.no_show_risk == null ? "" : `<span class="pill ${r.no_show_risk >= .35 ? "high" : r.no_show_risk >= .18 ? "medium" : "low"}">${Math.round(r.no_show_risk * 100)}%</span>`],
-        ["Source", "source"]]); };
-    document.getElementById("day").onchange = loadDay; loadDay();
-    document.getElementById("find").onclick = async () => {
-      const box = document.getElementById("slots");
-      try { const r = await api("/api/appointments/slots?symptoms=" + encodeURIComponent(document.getElementById("sym").value));
-        const tri = r.triage ? `<p><span class="pill ${r.triage.level <= 2 ? "bad" : r.triage.level == 3 ? "warn" : "ok"}">${h(r.triage.label)}</span> → ${h(r.department)} · ${h(r.triage.advice)}</p>` : "";
-        box.innerHTML = tri + table(r.slots, [["When", r => h(r.start_time.replace("T", " "))], ["Doctor", "doctor_name"], ["Languages", r => h(r.languages.join(", "))], ["Fee", r => aed(r.fee)],
-          ["", r => `<button data-doc="${r.doctor_id}" data-start="${h(r.start_time)}">${t("book")}</button>`]]);
-        box.querySelectorAll("button[data-doc]").forEach(b => b.onclick = async () => {
-          try { const a = await api("/api/appointments", {method: "POST", body: JSON.stringify({patient_id: +document.getElementById("pid").value, doctor_id: +b.dataset.doc, start_time: b.dataset.start, reason: document.getElementById("sym").value})});
-            box.innerHTML = `<p class="pill ok">#${a.id} ✓ — no-show risk ${Math.round(a.no_show.probability * 100)}% (${h(a.no_show.band)})</p>`; loadDay();
-          } catch (err) { box.insertAdjacentHTML("beforeend", `<p class="error">${h(err.message)}</p>`); } });
-      } catch (err) { box.innerHTML = `<p class="error">${h(err.message)}</p>`; } };
-  },
-
-  async beds(v) {
-    const [o, beds] = await Promise.all([api("/api/beds/occupancy"), api("/api/beds")]);
-    v.innerHTML = `<div class="grid"><div class="card"><h3>${t("occupancy")}</h3><div class="kpi">${Math.round(o.occupancy_rate * 100)}% <small>${o.occupied}/${o.total_beds}</small></div><div class="bar"><span style="width:${o.occupancy_rate * 100}%"></span></div></div>
-      <div class="card"><h3>${t("forecast")}</h3><div class="kpi">${Math.round(o.forecast_24h.projected_rate * 100)}%</div><p class="muted">+${o.forecast_24h.expected_admissions} in / −${o.forecast_24h.expected_discharges} out ${o.forecast_24h.alert ? '<span class="pill bad">≥90%</span>' : ""}</p></div></div>
-      <div class="card section">${table(beds, [["Ward", "ward_name"], ["Bed", "bed_no"], ["Type", "ward_type"], ["Status", r => `<span class="pill ${r.status === "available" ? "ok" : r.status === "occupied" ? "bad" : "warn"}">${h(r.status)}</span>`], ["Patient", "patient_name"]])}</div>`;
-  },
-
-  async pharmacy(v) {
-    const f = await api("/api/pharmacy/forecast").catch(() => null);
-    const meds = await api("/api/pharmacy/medicines");
-    v.innerHTML = (f ? `<div class="card"><h3>${t("reorder")}</h3>${table(f.filter(x => x.needs_reorder || x.expiring_within_60_days), [["Medicine", "name"], ["Stock", "stock_qty"], ["Daily use", "avg_daily_use"], ["Days of cover", "days_of_cover"], ["Order qty", r => `<b>${h(r.suggested_reorder_qty)}</b>`], ["Expiring", r => r.expiring_within_60_days ? '<span class="pill warn">≤60d</span>' : ""]])}</div>` : "")
-      + `<div class="card section">${table(meds, [["Code", "code"], ["Name", "name"], ["Generic", "generic_name"], ["Stock", "stock_qty"], [MARKET.code === "IN" ? "MRP" : "Price", r => aed(r.unit_price)], [MARKET.tax_name, r => MARKET.code === "IN" ? Math.round((r.tax_rate ?? 0.05) * 100) + "%" : (r.mohap_registered ? "0%" : "5%")],
-      ...(MARKET.code === "IN" ? [["Schedule", r => `<span class="pill ${["H1", "X"].includes(r.schedule) ? "bad" : r.schedule === "H" ? "warn" : ""}">${h(r.schedule || "OTC")}</span>`]] : []), ["Expiry", "expiry_date"]])}</div>`;
-  },
-
-  async billing(v) {
-    const inv = await api("/api/billing/invoices");
-    v.innerHTML = `<div class="card"><h3>${t("invoices")}</h3>${table(inv, [["No.", "invoice_no"], ["Patient", "patient_name"], ["Insurer", "insurer_name"], ["Subtotal", r => aed(r.subtotal)], ["VAT", r => aed(r.vat_amount)], ["Total", r => aed(r.total)],
-      ["Patient share", r => aed(r.patient_share)], ["Status", r => `<span class="pill">${h(r.status)}</span>`], ["Claim", r => `<span class="pill">${h(r.claim_status)}</span>`],
-      ["", r => (r.insurer_id ? `<button class="secondary" data-check="${r.id}">${t("claimCheck")}</button> ` : "") + printBtn("bill", r.id)]])}<div id="cc" class="section"></div></div>`;
-    v.querySelectorAll("button[data-check]").forEach(b => b.onclick = async () => {
-      const r = await api(`/api/billing/invoices/${b.dataset.check}/claim-check`);
-      document.getElementById("cc").innerHTML = `<p><span class="pill ${r.ready ? "ok" : "bad"}">${r.ready ? "Ready to submit" : "Fix before submitting"}</span></p>` +
-        table(r.issues, [["Field", "field"], ["Issue", "message"]]); });
   },
 };
 
@@ -288,9 +223,23 @@ async function refreshMe() {
   render();
 }
 
+// A message shown once at the top of the next screen render (survives the refresh after a save)
+function flash(text, ok = true) { window._flash = {text, ok}; }
+function showFlash(v) {
+  const f = window._flash; window._flash = null;
+  if (f) v.insertAdjacentHTML("afterbegin", `<div class="card flash ${f.ok ? "ok" : "bad"}">${h(f.text)}</div>`);
+}
+// Re-draw the current screen after a save, keeping a confirmation message on top
+async function reload(text, ok = true) {
+  const v = document.getElementById("view");
+  if (text) flash(text, ok);
+  try { await views[current](v); } catch (e) { v.innerHTML = `<p class="error">${h(e.message)}</p>`; }
+  showFlash(v);
+}
 async function render() {
   const v = document.getElementById("view"); v.innerHTML = '<p class="muted">…</p>';
   try { await views[current](v); } catch (e) { v.innerHTML = `<p class="error">${h(e.message)}</p>`; }
+  showFlash(v);
 }
 
 async function start() {
@@ -328,10 +277,22 @@ document.getElementById("loginForm").onsubmit = async e => {
   token = data.token; sessionStorage.setItem("hms_token", token); start();
 };
 document.getElementById("logout").onclick = logout;
+document.querySelectorAll("[data-demo]").forEach(b => b.onclick = () => {
+  document.getElementById("username").value = b.dataset.demo;
+  document.getElementById("password").value = b.dataset.demo === "admin" ? "Admin@12345" : "Demo@12345";
+  document.getElementById("loginForm").requestSubmit();
+});
+// Move to another screen, optionally carrying the patient the user is working with
+function go(tab, patient) {
+  if (!(TABS[tab] || []).includes(me.role)) return alert(t("noAccess"));
+  window.ctxPatient = patient || null; window.ctxCarry = !!patient;
+  current = tab; renderTabs(); render(); window.scrollTo(0, 0);
+}
 document.getElementById("lang").onclick = () => { lang = MARKET.languages[(MARKET.languages.indexOf(lang) + 1) % MARKET.languages.length]; localStorage.setItem("hms_lang", lang); applyLang(); if (me) { renderTabs(); render(); } };
 applyLang();
 if (token) start();
 </script>
-<script src="{{ url_for('static', filename='console_ext.js') }}"></script>
+<script src="{{ url_for('static', filename='console_core.js') }}?v={{ version }}"></script>
+<script src="{{ url_for('static', filename='console_ext.js') }}?v={{ version }}"></script>
 </body>
 </html>
